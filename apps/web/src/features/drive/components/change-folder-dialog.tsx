@@ -1,18 +1,19 @@
+import { childFolders, DRIVE_ROOT_ID, folderChain, type DriveFolder } from '@smm/shared/drive'
+import { useQuery } from '@tanstack/react-query'
 import { Folder } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { useChangeDriveFolder, type DriveState } from '../api'
-import { DRIVE_FOLDERS, DRIVE_ROOT_ID, folderChain } from '../data'
+import { driveFoldersQueryOptions, useChangeDriveFolder, type DriveState } from '../api'
 import { formatCount } from '../format'
 import { cn } from '@/lib/utils'
 
 /** Folders that can hold the Library: everything under My Drive, depth-first. */
-function folderOptions() {
+function folderOptions(folders: readonly DriveFolder[]) {
   const out: { id: string; name: string; depth: number; files: number }[] = []
   const walk = (parentId: string, depth: number) => {
-    for (const f of DRIVE_FOLDERS.filter((x) => x.parentId === parentId)) {
+    for (const f of childFolders(folders, parentId)) {
       out.push({ id: f.id, name: f.name, depth, files: f.counts.videos + f.counts.images })
       walk(f.id, depth + 1)
     }
@@ -38,7 +39,9 @@ export function ChangeFolderDialog({ drive, open, onOpenChange }: { drive: Drive
 function ChangeFolderBody({ drive, onDone }: { drive: DriveState; onDone: () => void }) {
   const change = useChangeDriveFolder()
   const [value, setValue] = useState(drive.folderId)
-  const options = folderOptions()
+  // The tree is prefetched by the Library / Drive routes; until it arrives the list is empty (never a spinner).
+  const folders = useQuery(driveFoldersQueryOptions).data ?? []
+  const options = folderOptions(folders)
   return (
     <>
       <DialogHeader>
@@ -62,7 +65,7 @@ function ChangeFolderBody({ drive, onDone }: { drive: DriveState; onDone: () => 
         ))}
       </RadioGroup>
       <DialogFooter>
-        <p className="mr-auto hidden min-w-0 truncate text-caption text-tertiary sm:block">{folderChain(value).map((f) => f.name).join(' / ')}</p>
+        <p className="mr-auto hidden min-w-0 truncate text-caption text-tertiary sm:block">{folderChain(folders, value).map((f) => f.name).join(' / ')}</p>
         <DialogClose asChild>
           <Button variant="outline">Cancel</Button>
         </DialogClose>

@@ -1,7 +1,7 @@
 import { Image, Video } from 'lucide-react'
 import { Thumbnail } from '@/components/thumbnail'
 import { Checkbox } from '@/components/ui/checkbox'
-import type { DriveFile } from '@/features/drive/data'
+import type { DriveFile } from '@/features/drive/api'
 import { formatDuration, formatShortDate, libraryMeta } from '@/features/drive/format'
 import { cn } from '@/lib/utils'
 
@@ -29,6 +29,7 @@ export function FileCard({ file, selected, onToggle, square }: { file: DriveFile
         <Thumbnail
           tone={file.tone}
           kind={file.kind}
+          src={file.thumbnailUrl}
           duration={file.durationSec ? formatDuration(file.durationSec) : undefined}
           ratio={square ? 1 : 16 / 9}
           className="aspect-square h-auto w-full rounded-none md:aspect-video"

@@ -21,9 +21,21 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-import { ASSIGNABLE_ROLES, ROLE_LABEL, teamQueryOptions, useChangeRole, useResendInvite, type AssignableRole, type TeamMember } from '../api'
+import { ASSIGNABLE_ROLES, ROLE_LABEL, fetchInviteLink, teamQueryOptions, useChangeRole, useResendInvite, type AssignableRole, type TeamMember } from '../api'
 import { SettingsCardHeader } from './form'
 import { InviteMemberDialog, RemoveMemberDialog } from './team-dialogs'
+
+/**
+ * Copies text that is still being fetched. `ClipboardItem` with a promise keeps the click's user activation (Safari
+ * needs it); browsers without it get `writeText` after the fetch.
+ */
+async function copyPending(text: Promise<string>) {
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then((t) => new Blob([t], { type: 'text/plain' })) })])
+    return
+  }
+  await navigator.clipboard.writeText(await text)
+}
 
 const accessLabel = (m: TeamMember) => (m.access === 'all' ? 'All accounts' : `${m.access} ${m.access === 1 ? 'account' : 'accounts'}`)
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -160,12 +172,14 @@ function MemberActions({ member, onRole, onRemove }: { member: TeamMember; onRol
   const label = member.name ?? member.email
 
   const copyInvite = async () => {
-    const url = `https://relay.app/join/${member.id}`
+    // Every link request mints a fresh token (the server stores only its hash).
+    const link = fetchInviteLink(member.id)
     try {
-      await navigator.clipboard.writeText(url)
-      toast.success('Invite link copied', { description: url })
+      await copyPending(link)
+      toast.success('Invite link copied', { description: await link })
     } catch {
-      toast.error('Couldn’t copy the link', { description: url, duration: Infinity })
+      const url = await link.catch(() => null)
+      toast.error('Couldn’t copy the link', { description: url ?? 'Please try again.', duration: Infinity })
     }
   }
 

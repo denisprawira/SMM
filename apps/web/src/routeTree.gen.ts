@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as CreateRouteImport } from './routes/create'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAccountsRouteImport } from './routes/_app/accounts'
 import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
@@ -39,6 +40,11 @@ const AppRoute = AppRouteImport.update({
 const CreateRoute = CreateRouteImport.update({
   id: '/create',
   path: '/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -147,6 +153,7 @@ const AppSettingsIntegrationsDriveRoute =
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/create': typeof CreateRouteWithChildren
+  '/sign-in': typeof SignInRoute
   '/accounts': typeof AppAccountsRouteWithChildren
   '/analytics': typeof AppAnalyticsRoute
   '/calendar': typeof AppCalendarRoute
@@ -168,6 +175,7 @@ export interface FileRoutesByFullPath {
   '/settings/integrations/': typeof AppSettingsIntegrationsIndexRoute
 }
 export interface FileRoutesByTo {
+  '/sign-in': typeof SignInRoute
   '/accounts': typeof AppAccountsRouteWithChildren
   '/analytics': typeof AppAnalyticsRoute
   '/calendar': typeof AppCalendarRoute
@@ -193,6 +201,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/create': typeof CreateRouteWithChildren
+  '/sign-in': typeof SignInRoute
   '/_app/accounts': typeof AppAccountsRouteWithChildren
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/calendar': typeof AppCalendarRoute
@@ -219,6 +228,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/create'
+    | '/sign-in'
     | '/accounts'
     | '/analytics'
     | '/calendar'
@@ -240,6 +250,7 @@ export interface FileRouteTypes {
     | '/settings/integrations/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/sign-in'
     | '/accounts'
     | '/analytics'
     | '/calendar'
@@ -264,6 +275,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/create'
+    | '/sign-in'
     | '/_app/accounts'
     | '/_app/analytics'
     | '/_app/calendar'
@@ -289,6 +301,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   CreateRoute: typeof CreateRouteWithChildren
+  SignInRoute: typeof SignInRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -305,6 +318,13 @@ declare module '@tanstack/react-router' {
       path: '/create'
       fullPath: '/create'
       preLoaderRoute: typeof CreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -540,6 +560,7 @@ const CreateRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   CreateRoute: CreateRouteWithChildren,
+  SignInRoute: SignInRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

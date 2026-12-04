@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { CalendarChip } from '@/components/calendar-chip'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { CALENDAR_TODAY, isMovable, isPast, toEntries, useReschedulePost, type CalendarEntry, type CalendarPost, type CalendarTarget } from '../api'
+import { calendarToday, isMovable, isPast, toEntries, useReschedulePost, type CalendarEntry, type CalendarPost, type CalendarTarget } from '../api'
 import { dateOf, formatTime, monthGrid, toDateKey } from '../date-utils'
 import { dropZoneAt, usePointerDrag, type DropTarget } from '../use-pointer-drag'
 import { CalendarEmpty, DragOverlay } from './parts'
@@ -46,7 +46,7 @@ export function MonthView({ date, posts, filtered, onClearFilters, onOpenDay }: 
       const zone = dropZoneAt(s.x, s.y)
       if (!zone?.dataset.dropDate) return null
       const at = `${zone.dataset.dropDate}${s.payload.target.at.slice(10)}`
-      return { date: zone.dataset.dropDate, at, valid: !isPast(at), reason: 'Can’t move into the past' }
+      return { date: zone.dataset.dropDate, at, valid: !isPast(at, s.payload.post.timezone), reason: 'Can’t move into the past' }
     },
     onDrop: (chip, drop: DropTarget) => {
       if (!drop.valid) {
@@ -78,7 +78,7 @@ export function MonthView({ date, posts, filtered, onClearFilters, onOpenDay }: 
             const key = toDateKey(day)
             const chips = chipsByDate.get(key) ?? []
             const outside = !key.startsWith(monthPrefix)
-            const today = key === CALENDAR_TODAY
+            const today = key === calendarToday()
             const isDrop = drag.drop?.valid && drag.drop.date === key
             const more = chips.length > MAX_CHIPS ? chips.length - MAX_CHIPS : 0
             return (

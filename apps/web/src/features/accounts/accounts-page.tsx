@@ -1,7 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Outlet } from '@tanstack/react-router'
 import { Plus, RefreshCw, TriangleAlert } from 'lucide-react'
-import { useEffect } from 'react'
 import { Banner } from '@/components/banner'
 import { Topbar } from '@/components/layout/topbar'
 import { PageContent, PageHeader } from '@/components/page'
@@ -17,14 +16,9 @@ import { PlatformGroup } from './components/platform-group'
 const route = getRouteApi('/_app/accounts')
 
 export function AccountsPage() {
-  const { tab, demo } = route.useSearch()
+  const { tab } = route.useSearch()
   const navigate = route.useNavigate()
   const { data: accounts } = useSuspenseQuery(accountsQueryOptions)
-
-  // `?demo=empty` has been applied by the loader; drop it so the URL is plain /accounts again.
-  useEffect(() => {
-    if (demo) void navigate({ search: (prev) => ({ ...prev, demo: undefined }), replace: true })
-  }, [demo, navigate])
 
   const empty = accounts.length === 0
 

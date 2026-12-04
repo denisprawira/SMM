@@ -6,8 +6,9 @@ import { toast } from 'sonner'
 import { PlatformLogo } from '@/components/platform-logo'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+import { workspaceTimeZone } from '@/lib/clock'
 import { useCalendarActions } from '../actions-context'
-import { CALENDAR_NOW, CALENDAR_TODAY, isMovable, isPast, toEntries, useReschedulePost, type CalendarEntry, type CalendarPost } from '../api'
+import { calendarNow, calendarToday, isMovable, isPast, toEntries, useReschedulePost, type CalendarEntry, type CalendarPost } from '../api'
 import { dateOf, formatHour, formatMinutes, formatTime, minutesOf, toDateKey, weekDays, withMinutes } from '../date-utils'
 import { hourWindow, layoutLanes, STATUS_TONE, WEEK_HOUR_PX as HOUR } from '../styles'
 import { dropZoneAt, usePointerDrag } from '../use-pointer-drag'
@@ -68,7 +69,7 @@ export function WeekView({ date, posts, filtered, onClearFilters, onOpenDay }: W
       const top = s.y - s.grabY - zone.getBoundingClientRect().top - OFFSET
       const minutes = Math.min(24 * 60 - 15, Math.max(0, start * 60 + Math.round(((top / HOUR) * 60) / 15) * 15))
       const at = withMinutes(zone.dataset.dropDate, minutes)
-      return { date: zone.dataset.dropDate, at, valid: !isPast(at), reason: 'Can’t move into the past' }
+      return { date: zone.dataset.dropDate, at, valid: !isPast(at, s.payload.post.timezone), reason: 'Can’t move into the past' }
     },
     onDrop: (entry, drop) => {
       if (!drop.valid) {
@@ -81,8 +82,8 @@ export function WeekView({ date, posts, filtered, onClearFilters, onOpenDay }: W
   })
 
   const byDate = new Map(keys.map((k) => [k, entries.filter((e) => dateOf(e.at) === k)]))
-  const nowDay = keys.indexOf(CALENDAR_TODAY)
-  const nowTop = topOf(minutesOf(CALENDAR_NOW))
+  const nowDay = keys.indexOf(calendarToday())
+  const nowTop = topOf(minutesOf(calendarNow()))
 
   function onColumnMove(e: ReactPointerEvent<HTMLDivElement>, key: string) {
     if (drag.session || (e.target as Element).closest('[data-block],[data-slot-link]')) {
@@ -96,7 +97,7 @@ export function WeekView({ date, posts, filtered, onClearFilters, onOpenDay }: W
       const bt = topOf(minutesOf(b.at))
       return top < bt + BLOCK_H && bt < top + SLOT_H
     })
-    setHover(blocked || isPast(withMinutes(key, minutes)) || minutes >= end * 60 ? null : { date: key, minutes })
+    setHover(blocked || isPast(withMinutes(key, minutes), workspaceTimeZone()) || minutes >= end * 60 ? null : { date: key, minutes })
   }
 
   return (
@@ -104,7 +105,7 @@ export function WeekView({ date, posts, filtered, onClearFilters, onOpenDay }: W
       <div className="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b">
         <div className="h-[52px]" />
         {days.map((d, i) => {
-          const today = keys[i] === CALENDAR_TODAY
+          const today = keys[i] === calendarToday()
           return (
             <button
               key={keys[i]}
@@ -129,7 +130,7 @@ export function WeekView({ date, posts, filtered, onClearFilters, onOpenDay }: W
           ))}
           {nowDay >= 0 && nowTop > 0 && nowTop < height && (
             <span className="absolute right-1 z-10 rounded-sm bg-danger px-1 py-px text-caption font-medium text-white" style={{ top: nowTop - 8 }}>
-              {formatMinutes(minutesOf(CALENDAR_NOW)).replace(/ [AP]M$/, '')}
+              {formatMinutes(minutesOf(calendarNow())).replace(/ [AP]M$/, '')}
             </span>
           )}
         </div>

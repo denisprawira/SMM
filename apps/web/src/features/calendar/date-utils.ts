@@ -13,12 +13,13 @@ import {
   startOfMonth,
   startOfWeek,
 } from 'date-fns'
+import { workspaceWeekStart } from '@/lib/clock'
 
 /**
  * All calendar times are wall-clock times in the workspace time zone, stored as
  * `YYYY-MM-DDTHH:mm` (no offset) and parsed as local dates — never shifted.
  */
-export const WEEK_OPTS = { weekStartsOn: 1 } as const
+export const weekOptions = () => ({ weekStartsOn: ({ sunday: 0, monday: 1, saturday: 6 } as const)[workspaceWeekStart()] })
 
 export const toDateKey = (d: Date) => format(d, 'yyyy-MM-dd')
 export const toDateTime = (d: Date) => format(d, "yyyy-MM-dd'T'HH:mm")
@@ -48,7 +49,8 @@ export const monthKeyOf = (dateKey: string) => dateKey.slice(0, 7)
 /** Monday-first weeks covering the month (5 or 6 rows). */
 export function monthGrid(dateKey: string): Date[][] {
   const d = parseISO(dateKey)
-  const days = eachDayOfInterval({ start: startOfWeek(startOfMonth(d), WEEK_OPTS), end: endOfWeek(endOfMonth(d), WEEK_OPTS) })
+  const opts = weekOptions()
+  const days = eachDayOfInterval({ start: startOfWeek(startOfMonth(d), opts), end: endOfWeek(endOfMonth(d), opts) })
   const weeks: Date[][] = []
   for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7))
   return weeks
@@ -57,11 +59,12 @@ export function monthGrid(dateKey: string): Date[][] {
 /** First and last date keys of the month grid that contains `dateKey`. */
 export function monthGridRange(monthKey: string) {
   const d = parseISO(`${monthKey}-01`)
-  return { from: toDateKey(startOfWeek(startOfMonth(d), WEEK_OPTS)), to: toDateKey(endOfWeek(endOfMonth(d), WEEK_OPTS)) }
+  const opts = weekOptions()
+  return { from: toDateKey(startOfWeek(startOfMonth(d), opts)), to: toDateKey(endOfWeek(endOfMonth(d), opts)) }
 }
 
 export function weekDays(dateKey: string): Date[] {
-  const start = startOfWeek(parseISO(dateKey), WEEK_OPTS)
+  const start = startOfWeek(parseISO(dateKey), weekOptions())
   return Array.from({ length: 7 }, (_, i) => addDays(start, i))
 }
 

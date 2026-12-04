@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import type { Platform } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { useCalendarActions } from '../actions-context'
-import { CALENDAR_NOW, CALENDAR_TODAY, calendarQueryOptions, filterPosts, isMovable, toEntries, type CalendarEntry, type CalendarPost } from '../api'
+import { calendarNow, calendarToday, calendarQueryOptions, filterPosts, isMovable, isPast, toEntries, type CalendarEntry, type CalendarPost } from '../api'
 import { dateOf, formatHour, formatTime, minutesOf } from '../date-utils'
 import { DAY_HOUR_PX as HOUR, hourWindow, layoutLanes, STATUS_TONE } from '../styles'
 import { MiniCalendar } from './mini-calendar'
@@ -34,7 +34,7 @@ type DayViewProps = {
 
 /** The next post that can still be edited, else the first one (Figma selects "Autumn lookbook reel"). */
 function defaultEntry(entries: CalendarEntry[]) {
-  return entries.find((e) => e.at >= CALENDAR_NOW && e.targets.every(isMovable)) ?? entries[0]
+  return entries.find((e) => !isPast(e.at, e.post.timezone) && e.targets.every(isMovable)) ?? entries[0]
 }
 
 function DayBlock({ entry, selected, onSelect, style }: { entry: CalendarEntry; selected: boolean; onSelect: () => void; style: CSSProperties }) {
@@ -125,7 +125,7 @@ export function DayView({ date, posts, platform, filtered, selectedPostId, onSel
   const topOf = (minutes: number) => ((minutes - start * 60) / 60) * HOUR
   const lanes = layoutLanes(entries, (e) => topOf(minutesOf(e.at)), (e) => blockHeight(e.targets.length) + OFFSET)
   const selected = entries.find((e) => e.post.id === selectedPostId) ?? defaultEntry(entries)
-  const nowTop = topOf(minutesOf(CALENDAR_NOW))
+  const nowTop = topOf(minutesOf(calendarNow()))
 
   return (
     <div className="flex flex-col items-start gap-4 xl:flex-row">
@@ -157,7 +157,7 @@ export function DayView({ date, posts, platform, filtered, selectedPostId, onSel
               />
             )
           })}
-          {date === CALENDAR_TODAY && nowTop > 0 && nowTop < height && (
+          {date === calendarToday() && nowTop > 0 && nowTop < height && (
             <div aria-hidden className="pointer-events-none absolute right-0 left-16 z-[2]" style={{ top: nowTop }}>
               <div className="h-0.5 bg-danger" />
               <div className="absolute -top-[3px] -left-1 size-2 rounded-full bg-danger" />

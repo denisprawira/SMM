@@ -1,6 +1,7 @@
+import type { DriveFile } from '@smm/shared/library'
 import { queryOptions } from '@tanstack/react-query'
-import { DRIVE_FILES, subtreeIds, type DriveFile } from '@/features/drive/data'
-import { mockRequest } from '@/lib/api'
+import { apiRequest } from '@/lib/api'
+import { appToday } from '@/lib/clock'
 
 /* ── URL state ─────────────────────────────────────────────────────── */
 
@@ -66,8 +67,6 @@ export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 
 /* ── Filtering (client-side over the indexed listing) ──────────────── */
 
-/** "Today" for the mock Drive index (the Figma frames are dated Nov 21, 2025). */
-const INDEX_TODAY = Date.UTC(2025, 10, 21)
 const DAYS: Record<Exclude<ModifiedRange, 'any'>, number> = { '7d': 7, '30d': 30, '90d': 90 }
 
 export function hasFilters(s: LibrarySearch) {
@@ -76,6 +75,8 @@ export function hasFilters(s: LibrarySearch) {
 
 export function filterFiles(files: DriveFile[], s: LibrarySearch): DriveFile[] {
   const q = s.q?.trim().toLowerCase()
+  // Drive dates are calendar dates; "today" is the server clock's date in the workspace zone (Fri Nov 21, 2025 in the sandbox).
+  const today = Date.parse(`${appToday()}T00:00:00Z`)
   const result = files.filter((f) => {
     if (q && !f.name.toLowerCase().includes(q)) return false
     if (s.type && f.kind !== s.type) return false
@@ -87,7 +88,7 @@ export function filterFiles(files: DriveFile[], s: LibrarySearch): DriveFile[] {
       if (s.duration === 'long' && sec <= 600) return false
     }
     if (s.modified) {
-      const age = (INDEX_TODAY - Date.parse(`${f.modified}T00:00:00Z`)) / 86_400_000
+      const age = (today - Date.parse(`${f.modified}T00:00:00Z`)) / 86_400_000
       if (age > DAYS[s.modified]) return false
     }
     return true
@@ -104,13 +105,9 @@ export function filterFiles(files: DriveFile[], s: LibrarySearch): DriveFile[] {
 
 /* ── Queries ───────────────────────────────────────────────────────── */
 
-/** Every video/image in the content folder and its subfolders (metadata only — previews stream from Drive). */
+/** Every video/image in the content folder and its subfolders, newest first (metadata only — previews stream from Drive). */
 export const libraryFilesQueryOptions = (folderId: string) =>
   queryOptions({
     queryKey: ['library', 'files', folderId],
-    queryFn: () =>
-      mockRequest(() => {
-        const ids = subtreeIds(folderId)
-        return DRIVE_FILES.filter((f) => ids.has(f.folderId))
-      }, { delay: 900 }),
+    queryFn: () => apiRequest<DriveFile[]>('/api/library/files', { query: { folderId } }),
   })

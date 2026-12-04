@@ -1,3 +1,4 @@
+import { appNow } from '@/lib/clock'
 import type { Trend } from '@/lib/types'
 
 const MINUS = '−'
@@ -46,7 +47,7 @@ export function rangeLabel(from: string, to: string) {
 }
 
 /** "14 min ago" · "2h ago" · "just now" */
-export function relativeTime(ts: number, now = Date.now()) {
+export function relativeTime(ts: number, now = appNow()) {
   const mins = Math.floor((now - ts) / 60_000)
   if (mins < 1) return 'just now'
   if (mins < 60) return `${mins} min ago`

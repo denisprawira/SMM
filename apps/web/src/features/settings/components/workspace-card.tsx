@@ -1,3 +1,4 @@
+import { workspaceErrors } from '@smm/shared/settings'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Folder } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
@@ -14,18 +15,8 @@ import { fieldA11y, useSettingsForm } from './form-state'
 
 const ID = 'workspace'
 
-function validate(v: WorkspaceSettings) {
-  const errors: Partial<Record<keyof WorkspaceSettings, string>> = {}
-  const name = v.name.trim()
-  if (!name) errors.name = 'Workspace name is required.'
-  else if (name.length > 48) errors.name = 'Keep the name under 48 characters.'
-
-  if (!v.slug) errors.slug = 'Workspace URL is required.'
-  else if (!/^[a-z0-9-]+$/.test(v.slug)) errors.slug = 'Use only lowercase letters, numbers and dashes.'
-  else if (v.slug.length < 3) errors.slug = 'Use at least 3 characters.'
-  else if (v.slug.startsWith('-') || v.slug.endsWith('-')) errors.slug = 'The URL can’t start or end with a dash.'
-  return errors
-}
+/** Same rules (and messages) the server enforces on `PUT /api/settings/workspace`. */
+const validate = (v: WorkspaceSettings) => workspaceErrors(v)
 
 /** Figma "Workspace" card (28:4432): logo, name, URL, time zone, week start. */
 export function WorkspaceCard({ className }: { className?: string }) {

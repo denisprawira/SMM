@@ -1,3 +1,5 @@
+import { initialsOf } from '@smm/shared'
+import { profileErrors } from '@smm/shared/settings'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Thumbnail } from '@/components/thumbnail'
@@ -12,21 +14,8 @@ import { useSettingsForm } from './form-state'
 
 const ID = 'profile'
 
-function validate(v: Profile) {
-  const errors: Partial<Record<keyof Profile, string>> = {}
-  const name = v.fullName.trim()
-  if (!name) errors.fullName = 'Full name is required.'
-  else if (name.length > 60) errors.fullName = 'Keep your name under 60 characters.'
-  return errors
-}
-
-const initialsOf = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('')
+/** Same rules (and messages) the server enforces on `PUT /api/me/profile`. */
+const validate = (v: Profile) => profileErrors(v)
 
 /** Figma "Profile" card (28:4822): photo, name, Google email, time zone, date format. */
 export function ProfileCard({ className }: { className?: string }) {

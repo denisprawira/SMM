@@ -14,7 +14,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PLATFORM_LABEL } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import {
-  ACCOUNTS,
   buildTimeline,
   driveUrl,
   fileMeta,
@@ -121,19 +120,19 @@ function streamed(post: JobPost, pct: number) {
 
 function TargetCard({ post, target, focused }: { post: JobPost; target: JobTarget; focused: boolean }) {
   const openJob = useOpenJob()
-  const account = ACCOUNTS[target.account]
+  const handle = target.accountHandle
   const identity = (
     <>
       <PlatformLogo platform={target.platform} size={22} />
       <span className="flex min-w-0 flex-col text-left">
-        <span className="truncate text-body-sm font-medium text-foreground">{account.handle}</span>
+        <span className="truncate text-body-sm font-medium text-foreground">{handle}</span>
         <span className="truncate text-caption text-tertiary">{PLATFORM_LABEL[target.platform]}</span>
       </span>
     </>
   )
   return (
     <section
-      aria-label={`${PLATFORM_LABEL[target.platform]} · ${account.handle}`}
+      aria-label={`${PLATFORM_LABEL[target.platform]} · ${handle}`}
       className={cn('shrink-0 overflow-hidden rounded-[10px] border', target.status === 'failed' ? 'border-danger' : focused && 'border-strong')}
     >
       <div className="flex items-center gap-2.5 px-3 py-2.5">
@@ -244,7 +243,7 @@ function TargetCardBody({ post, target }: { post: JobPost; target: JobTarget }) 
     return row(
       `Published ${publishedLabel(post, target)}`,
       <Button asChild variant="ghost" size="sm">
-        <a href={ACCOUNTS[target.account].url} target="_blank" rel="noreferrer">
+        <a href={target.accountUrl} target="_blank" rel="noreferrer">
           <ExternalLink />
           Open post
         </a>

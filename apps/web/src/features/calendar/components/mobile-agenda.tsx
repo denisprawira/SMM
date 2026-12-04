@@ -10,8 +10,8 @@ import { Thumbnail } from '@/components/thumbnail'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import { CALENDAR_TODAY, entriesByDate, toEntries, type CalendarEntry, type CalendarPost, type CalendarView } from '../api'
-import { dateOf, formatTime, monthTitle, shiftDate, toDateKey, WEEK_OPTS, weekDays } from '../date-utils'
+import { calendarToday, entriesByDate, toEntries, type CalendarEntry, type CalendarPost, type CalendarView } from '../api'
+import { dateOf, formatTime, monthTitle, shiftDate, toDateKey, weekDays, weekOptions } from '../date-utils'
 import { STATUS_TONE } from '../styles'
 import { MiniCalendar } from './mini-calendar'
 import { PostDetails } from './post-details'
@@ -51,7 +51,7 @@ function WeekStrip({ date, days, onSelect }: { date: string; days: Set<string>; 
       {weekDays(date).map((d) => {
         const key = toDateKey(d)
         const selected = key === date
-        const dot = days.has(key) ? (selected ? 'bg-white' : key < CALENDAR_TODAY ? 'bg-success' : 'bg-primary') : 'bg-transparent'
+        const dot = days.has(key) ? (selected ? 'bg-white' : key < calendarToday() ? 'bg-success' : 'bg-primary') : 'bg-transparent'
         return (
           <button
             key={key}
@@ -62,7 +62,7 @@ function WeekStrip({ date, days, onSelect }: { date: string; days: Set<string>; 
             className={cn('flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[10px] py-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/20', selected ? 'bg-primary' : 'border bg-card')}
           >
             <span className={cn('text-caption font-medium', selected ? 'text-primary-foreground' : 'text-tertiary')}>{format(d, 'EEEEE')}</span>
-            <span className={cn('text-body font-medium', selected ? 'text-primary-foreground' : key === CALENDAR_TODAY ? 'text-primary-text' : 'text-foreground')}>{d.getDate()}</span>
+            <span className={cn('text-body font-medium', selected ? 'text-primary-foreground' : key === calendarToday() ? 'text-primary-text' : 'text-foreground')}>{d.getDate()}</span>
             <span aria-hidden className={cn('size-1 rounded-full', dot)} />
           </button>
         )
@@ -103,7 +103,7 @@ export function MobileAgenda({ view, date, posts, filtered, onClearFilters, onDa
   const byDate = useMemo(() => entriesByDate(entries), [entries])
   const postDays = useMemo(() => new Set(entries.map((e) => dateOf(e.at))), [entries])
 
-  const last = view === 'day' ? date : toDateKey(view === 'week' ? endOfWeek(parseISO(date), WEEK_OPTS) : endOfMonth(parseISO(date)))
+  const last = view === 'day' ? date : toDateKey(view === 'week' ? endOfWeek(parseISO(date), weekOptions()) : endOfMonth(parseISO(date)))
   const groups = [...byDate.entries()].filter(([d]) => d >= date && d <= last).sort(([a], [b]) => a.localeCompare(b))
   const scope = view === 'day' ? 'day' : view === 'week' ? 'week' : 'month'
 
@@ -152,7 +152,7 @@ export function MobileAgenda({ view, date, posts, filtered, onClearFilters, onDa
         groups.map(([d, list]) => (
           <section key={d} aria-label={format(parseISO(d), 'EEEE, MMMM d')} className="flex flex-col gap-2">
             <h3 className="text-overline text-tertiary uppercase">
-              {d === CALENDAR_TODAY ? 'Today · ' : ''}
+              {d === calendarToday() ? 'Today · ' : ''}
               {format(parseISO(d), 'EEE, MMM d')}
             </h3>
             {list.map((entry) => (

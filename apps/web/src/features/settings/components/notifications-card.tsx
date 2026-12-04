@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Hash, MessageCircle } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -10,8 +10,8 @@ import { cn } from '@/lib/utils'
 import {
   NOTIFICATION_CHANNELS,
   NOTIFICATION_GROUPS,
-  SLACK_CHANNELS,
   notificationsQueryOptions,
+  slackChannelsQueryOptions,
   useSetSlackChannel,
   useToggleNotification,
   type NotificationSettings,
@@ -95,6 +95,8 @@ function SlackChannelDialog({ open, onOpenChange, slack }: { open: boolean; onOp
 
 function SlackChannelForm({ slack, onDone }: { slack: NotificationSettings['slack']; onDone: () => void }) {
   const setChannel = useSetSlackChannel()
+  // Prefetched by the /settings/profile loader; an empty list while it (re)loads.
+  const { data: channels = [] } = useQuery(slackChannelsQueryOptions)
   const [channel, setLocal] = useState(slack.channel)
 
   return (
@@ -104,7 +106,7 @@ function SlackChannelForm({ slack, onDone }: { slack: NotificationSettings['slac
         <DialogDescription>Where Relay posts notifications in {slack.workspace}.</DialogDescription>
       </DialogHeader>
       <RadioGroup value={channel} onValueChange={setLocal} aria-label="Slack channel" className="gap-2 px-6 pt-5">
-        {SLACK_CHANNELS.map((c) => (
+        {channels.map((c) => (
           <label
             key={c.value}
             htmlFor={`slack-${c.value.slice(1)}`}

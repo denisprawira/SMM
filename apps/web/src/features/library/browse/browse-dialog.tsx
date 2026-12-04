@@ -1,4 +1,5 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { childFolders, DRIVE_ROOT_ID, folderChain } from '@smm/shared/drive'
+import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { ArrowRight, ChevronRight, Clock, Folder, HardDrive, Image, Lock, Sun, Users, Video, X, type LucideIcon } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
@@ -12,8 +13,15 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { driveListingQueryOptions, driveQueryOptions, type DriveListing } from '@/features/drive/api'
-import { childFolders, DRIVE_FILES, DRIVE_ROOT_ID, folderChain, type DriveFile, type DriveFolder } from '@/features/drive/data'
+import {
+  driveFilesByIdsQueryOptions,
+  driveFoldersQueryOptions,
+  driveListingQueryOptions,
+  driveQueryOptions,
+  type DriveFile,
+  type DriveFolder,
+  type DriveListing,
+} from '@/features/drive/api'
 import { browserMeta, formatDuration, formatTotal } from '@/features/drive/format'
 import { useSession } from '@/features/session/api'
 import { cn } from '@/lib/utils'
@@ -23,10 +31,9 @@ import { FilePreview } from '../components/file-preview'
 import { ViewToggle, type ViewMode } from '../components/view-toggle'
 import { sendToCreatePost, useLibrarySelection } from '../selection'
 
-export const DEFAULT_BROWSE_FOLDER = 'november'
+export const DEFAULT_BROWSE_FOLDER = DRIVE_ROOT_ID
 
 const route = getRouteApi('/_app/library/browse')
-const FILE_BY_ID = new Map(DRIVE_FILES.map((f) => [f.id, f]))
 
 const KIND_OPTIONS = [
   { value: 'all', label: 'Videos & images' },
@@ -56,6 +63,7 @@ export function BrowseDriveDialog() {
   const { data: listing } = useSuspenseQuery(driveListingQueryOptions(folder))
 
   const [selected, setSelected] = useState<string[]>(() => [...library.ids])
+  const fileById = useKnownFiles(library.ids)
   const [focusId, setFocusId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<Kind>('all')
@@ -81,10 +89,10 @@ export function BrowseDriveDialog() {
   const focused = (focusId && files.find((f) => f.id === focusId)) || files.find((f) => selected.includes(f.id)) || files[0]
   const focusIndex = focused ? selected.indexOf(focused.id) : -1
   const visibleSelected = files.filter((f) => selected.includes(f.id)).length
-  const totalMb = selected.reduce((sum, id) => sum + (FILE_BY_ID.get(id)?.sizeMb ?? 0), 0)
+  const totalMb = selected.reduce((sum, id) => sum + (fileById.get(id)?.sizeMb ?? 0), 0)
 
   const addToPost = () => {
-    sendToCreatePost(selected)
+    sendToCreatePost(selected, [...fileById.values()])
     library.clear()
     goTo({ to: '/create' })
   }
@@ -236,6 +244,20 @@ export function BrowseDriveDialog() {
   )
 }
 
+/**
+ * Metadata of every file the dialog can have selected: the Library selection it opened with (by-ids lookup, prefetched
+ * by the route) plus every Drive listing browsed so far (a file can only be ticked from a listing).
+ */
+function useKnownFiles(initialIds: readonly string[]) {
+  const queryClient = useQueryClient()
+  const [ids] = useState(() => [...initialIds])
+  const initial = useQuery(driveFilesByIdsQueryOptions(ids)).data
+  const byId = new Map<string, DriveFile>()
+  for (const [, listing] of queryClient.getQueriesData<DriveListing>({ queryKey: ['drive', 'listing'] })) for (const f of listing?.files ?? []) byId.set(f.id, f)
+  for (const f of initial ?? []) byId.set(f.id, f)
+  return byId
+}
+
 /* ── Pieces ────────────────────────────────────────────────────────── */
 
 function Breadcrumb({ chain, onOpen }: { chain: DriveListing['chain']; onOpen: (id: string) => void }) {
@@ -284,11 +306,12 @@ function TreeItem({ icon: Icon, label, active, depth, folder, onClick }: { icon:
 
 /** Figma "Folder tree" (18:1113): Drive views, then folders expanded down to the current one. */
 function FolderTree({ current, contentFolderId, onOpen }: { current: string; contentFolderId: string; onOpen: (id: string) => void }) {
-  const chain = folderChain(current)
-  const expanded = new Set([DRIVE_ROOT_ID, ...chain.slice(0, -1).map((f) => f.id), ...folderChain(contentFolderId).map((f) => f.id)])
+  const { data: folders } = useSuspenseQuery(driveFoldersQueryOptions)
+  const chain = folderChain(folders, current)
+  const expanded = new Set([DRIVE_ROOT_ID, ...chain.slice(0, -1).map((f) => f.id), ...folderChain(folders, contentFolderId).map((f) => f.id)])
   const rows: { folder: DriveFolder; depth: number }[] = []
   const walk = (parentId: string, depth: number) => {
-    for (const f of childFolders(parentId)) {
+    for (const f of childFolders(folders, parentId)) {
       rows.push({ folder: f, depth })
       if (expanded.has(f.id)) walk(f.id, depth + 1)
     }
@@ -327,6 +350,7 @@ function BrowseCard({ file, selected, focused, onToggle, onFocus }: { file: Driv
       <div className="relative">
         <Thumbnail
           tone={file.tone}
+          src={file.thumbnailUrl}
           kind={file.kind}
           duration={file.durationSec ? formatDuration(file.durationSec) : undefined}
           ratio={131 / 98}
@@ -348,7 +372,7 @@ function BrowseRow({ file, first, selected, focused, onToggle, onFocus }: { file
   return (
     <label onClick={onFocus} className={cn('flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-subtle', !first && 'border-t', focused && 'bg-primary-subtle hover:bg-primary-subtle')}>
       <Checkbox checked={selected} onCheckedChange={onToggle} aria-label={`Select ${file.name}`} />
-      <Thumbnail tone={file.tone} ratio={16 / 9} className="h-[27px] w-12 rounded-sm" />
+      <Thumbnail tone={file.tone} src={file.thumbnailUrl} ratio={16 / 9} className="h-[27px] w-12 rounded-sm" />
       <span className="min-w-0 flex-1 truncate text-body-sm font-medium text-foreground">{file.name}</span>
       <span className="flex shrink-0 items-center gap-1.5 text-caption text-tertiary">
         <KindIcon aria-hidden className="size-3" />

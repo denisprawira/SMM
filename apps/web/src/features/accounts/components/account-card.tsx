@@ -28,6 +28,8 @@ export function AccountCard({ account }: { account: SocialAccount }) {
   const cancel = useCancelConnection()
 
   const platform = PLATFORM_LABEL[account.platform]
+  // Built from the handle like the Figma build; live accounts without a handle use the platform's profile URL.
+  const profileUrl = account.handle ? PROFILE_URL[account.platform](account.handle) : account.profileUrl
   const disconnected = account.status === 'disconnected'
   const pendingNew = account.status === 'connecting' && !account.reconnecting
 
@@ -74,9 +76,9 @@ export function AccountCard({ account }: { account: SocialAccount }) {
                   {disconnected ? <LinkIcon /> : <RefreshCw />}
                   Reconnect
                 </DropdownMenuItem>
-                {!disconnected && (
+                {!disconnected && profileUrl && (
                   <DropdownMenuItem asChild>
-                    <a href={PROFILE_URL[account.platform](account.handle)} target="_blank" rel="noreferrer">
+                    <a href={profileUrl} target="_blank" rel="noreferrer">
                       <ExternalLink />
                       Open on {platform}
                     </a>

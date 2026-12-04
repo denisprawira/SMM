@@ -32,19 +32,21 @@ export function ReviewStep() {
         {m && (
           <section aria-label="Media" className="flex w-full shrink-0 flex-col gap-3.5 rounded-xl border bg-card p-4 shadow-xs lg:w-[300px]">
             <div className="flex w-full items-start gap-3.5">
-              <Thumbnail tone={m.tone} ratio={96 / 170} className="h-[170px] w-24 rounded-lg" />
+              <Thumbnail tone={m.tone} src={m.thumbnailUrl} ratio={96 / 170} className="h-[170px] w-24 rounded-lg" />
               <dl className="flex min-w-0 flex-1 flex-col gap-1.5 text-caption">
                 <Detail label="File" value={isCarousel(media) ? media.map((f) => f.name).join(', ') : m.name} />
                 {isCarousel(media) ? <Detail label="Images" value={`${media.length} · carousel`} /> : <Detail label="Duration" value={m.duration ?? ''} />}
                 <Detail label="Size" value={`${media.reduce((s, f) => s + f.sizeMb, 0).toLocaleString('en-US', { maximumFractionDigits: 1 })} MB`} />
                 <Detail label="Format" value={`${m.resolution} · ${m.format}`} />
-                <Detail label="Source" value="Google Drive" />
+                <Detail label="Source" value={media.every((f) => f.source === 'local') ? 'Device upload' : media.some((f) => f.source === 'local') ? 'Drive & Device' : 'Google Drive'} />
               </dl>
             </div>
-            <div className="flex w-full items-start gap-2 rounded-lg bg-warning-subtle py-2.5 pr-0 pl-2.5">
-              <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-warning" />
-              <p className="text-caption text-warning-text">Keep this file in place in Drive until every target has published.</p>
-            </div>
+            {media.some((f) => f.source !== 'local') && (
+              <div className="flex w-full items-start gap-2 rounded-lg bg-warning-subtle py-2.5 pr-0 pl-2.5">
+                <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-warning" />
+                <p className="text-caption text-warning-text">Keep this file in place in Drive until every target has published.</p>
+              </div>
+            )}
           </section>
         )}
 
