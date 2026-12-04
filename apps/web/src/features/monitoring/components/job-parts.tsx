@@ -15,7 +15,7 @@ import { Progress } from '@/components/ui/progress'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PLATFORM_LABEL } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { ACCOUNTS, cancellableIds, driveUrl, failedIds, focusJobId, statusSummary, useCancelTargets, useRetryTargets, type JobPost, type JobTarget } from '../api'
+import { cancellableIds, driveUrl, failedIds, focusJobId, statusSummary, useCancelTargets, useRetryTargets, type JobPost, type JobTarget } from '../api'
 import { useOpenJob } from '../hooks'
 
 /** Post row "Status": one pill per status, e.g. "2 published" + "1 failed". */
@@ -74,7 +74,7 @@ export function OpenPostButton({ target, className }: { target: JobTarget; class
     <Tooltip>
       <TooltipTrigger asChild>
         <Button asChild variant="ghost" size="icon-sm" className={cn('rounded-lg', className)}>
-          <a href={ACCOUNTS[target.account].url} target="_blank" rel="noreferrer" aria-label={label}>
+          <a href={target.accountUrl} target="_blank" rel="noreferrer" aria-label={label}>
             <ExternalLink />
           </a>
         </Button>
@@ -107,7 +107,7 @@ export function TargetMenu({ target, showDetails = true }: { target: JobTarget; 
   const platform = PLATFORM_LABEL[target.platform]
   return (
     <DropdownMenu>
-      <MoreTrigger label={`More actions for ${platform} · ${ACCOUNTS[target.account].handle}`} />
+      <MoreTrigger label={`More actions for ${platform} · ${target.accountHandle}`} />
       <DropdownMenuContent align="end" className="w-48">
         {showDetails && (
           <DropdownMenuItem onSelect={() => openJob(target.id)}>
@@ -117,7 +117,7 @@ export function TargetMenu({ target, showDetails = true }: { target: JobTarget; 
         )}
         {target.status === 'published' && (
           <DropdownMenuItem asChild>
-            <a href={ACCOUNTS[target.account].url} target="_blank" rel="noreferrer">
+            <a href={target.accountUrl} target="_blank" rel="noreferrer">
               <ExternalLink />
               Open post
             </a>

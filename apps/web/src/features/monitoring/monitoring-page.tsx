@@ -1,4 +1,4 @@
-import { useIsFetching, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useIsFetching, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Outlet } from '@tanstack/react-router'
 import { ArrowUpRight, CircleCheck, Clock, RefreshCw, SearchX } from 'lucide-react'
 import { useRef, useState } from 'react'
@@ -16,13 +16,12 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PLATFORM_LABEL, type Platform, type PublishStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import {
-  ACCOUNT_IDS,
-  accountLabel,
   DATE_RANGES,
   DEFAULT_EXPANDED,
   DEFAULT_RANGE,
   exportJobsCsv,
   jobsQueryOptions,
+  monitoringAccountsQueryOptions,
   PLATFORMS,
   STATUS_LABEL,
   STATUS_TABS,
@@ -253,10 +252,17 @@ function FilterSelect<T extends string>({
 
 const PLATFORM_OPTIONS = [{ value: 'all', label: 'All platforms' }, ...PLATFORMS.map((p) => ({ value: p, label: PLATFORM_LABEL[p] }))] as const
 const STATUS_OPTIONS = [{ value: 'all', label: 'All statuses' }, ...STATUS_TABS.map((s) => ({ value: s, label: STATUS_LABEL[s] }))] as const
-const ACCOUNT_OPTIONS = [{ value: 'all', label: 'All accounts' }, ...ACCOUNT_IDS.map((a) => ({ value: a, label: accountLabel(a) }))] as const
+const ALL_ACCOUNTS = { value: 'all', label: 'All accounts' } as const
+
+/** "All accounts" + the workspace's publishable accounts (loaded with the page; empty until they arrive). */
+function useAccountOptions() {
+  const { data = [] } = useQuery(monitoringAccountsQueryOptions)
+  return [ALL_ACCOUNTS, ...data]
+}
 
 function Filters({ search, query, onQueryChange, setSearch, layout }: FilterProps & { layout: 'row' | 'stack' }) {
   const stack = layout === 'stack'
+  const accountOptions = useAccountOptions()
   const full = stack ? 'w-full' : undefined
   return (
     <>
@@ -278,7 +284,7 @@ function Filters({ search, query, onQueryChange, setSearch, layout }: FilterProp
         options={DATE_RANGES}
         onChange={(v) => setSearch({ range: v === DEFAULT_RANGE ? undefined : v })}
       />
-      <FilterSelect label="Account" className={full} value={search.account ?? 'all'} options={ACCOUNT_OPTIONS} onChange={(v) => setSearch({ account: v === 'all' ? undefined : (v as AccountId) })} />
+      <FilterSelect label="Account" className={full} value={search.account ?? 'all'} options={accountOptions} onChange={(v) => setSearch({ account: v === 'all' ? undefined : (v as AccountId) })} />
     </>
   )
 }

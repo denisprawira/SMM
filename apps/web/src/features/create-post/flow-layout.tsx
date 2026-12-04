@@ -6,15 +6,13 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
-import { accountsQueryOptions, driveFilesQueryOptions, useSaveDraft, useSchedulePosts, type ScheduleResult } from './api'
+import { accountsQueryOptions, useSaveDraft, useSchedulePosts, type ScheduleResult } from './api'
 import { SuccessDialog, type SuccessAction } from './components/success-dialog'
 import { StepBars, Stepper } from './components/stepper'
 import { draftStore, markVisited, setShowErrors, useDraft, type Draft } from './draft-store'
 import {
   orderedTargets,
-  postTitle,
   scheduleError,
-  selectedMedia,
   stepComplete,
   stepFromPath,
   stepIndex,
@@ -22,10 +20,9 @@ import {
   targetIssues,
   targetLabel,
   targetsByPlatform,
-  targetTimes,
-  WORKSPACE_TZ,
   type StepId,
 } from './model'
+import { workspaceTimeZone } from '@/lib/clock'
 
 /**
  * Full-screen Create Post flow (outside the app sidebar). Figma "Flow header"
@@ -118,7 +115,7 @@ export function CreatePostLayout() {
       </div>
 
       <FlowFooter step={step} draft={draft} onScheduled={setResult} />
-      <SuccessDialog result={result} timezone={draft.schedule?.timezone ?? WORKSPACE_TZ} onAction={onSuccessAction} />
+      <SuccessDialog result={result} timezone={draft.schedule?.timezone ?? workspaceTimeZone()} onAction={onSuccessAction} />
     </div>
   )
 }
@@ -127,7 +124,6 @@ function FlowFooter({ step, draft, onScheduled }: { step: StepId; draft: Draft; 
   const navigate = useNavigate()
   const search: { target?: string } = useSearch({ strict: false })
   const { data: accounts } = useSuspenseQuery(accountsQueryOptions)
-  const { data: files } = useSuspenseQuery(driveFilesQueryOptions)
   const schedule = useSchedulePosts()
   const index = stepIndex(step)
   const prev = index > 0 ? STEPS[index - 1] : null
@@ -138,16 +134,7 @@ function FlowFooter({ step, draft, onScheduled }: { step: StepId; draft: Draft; 
   const submit = () => {
     const s = draft.schedule
     if (!s) return
-    const times = s.mode === 'schedule' ? targetTimes(s, targets) : null
-    const payload: ScheduleResult = {
-      title: postTitle(selectedMedia(draft, files)),
-      mode: s.mode,
-      jobs: targets.map((t) => {
-        const time = times?.find((x) => x.account.id === t.id)
-        return { id: t.id, accountId: t.id, platform: t.platform, label: targetLabel(t), at: time ? time.instant.toISOString() : null, minutes: time?.minutes ?? null }
-      }),
-    }
-    schedule.mutate(payload, { onSuccess: onScheduled })
+    schedule.mutate({ draft, mode: s.mode, idempotencyKey: draftStore.revision() }, { onSuccess: onScheduled })
   }
 
   const next = () => {

@@ -1,10 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, Pause, Play } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { PlatformLogo } from '@/components/platform-logo'
 import { Thumbnail } from '@/components/thumbnail'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
-import type { DriveFile } from '@/features/drive/data'
+import { driveFoldersQueryOptions, type DriveFile } from '@/features/drive/api'
 import { aspectLabel, driveFileUrl, fileLocation, formatDuration, formatLongDate, formatSize, platformFit } from '@/features/drive/format'
 import { cn } from '@/lib/utils'
 
@@ -40,6 +41,7 @@ function Player({ file }: { file: DriveFile }) {
     <div className="relative h-[220px] w-full shrink-0 overflow-hidden rounded-[10px] bg-inverse">
       <Thumbnail
         tone={file.tone}
+        src={file.thumbnailUrl}
         ratio={ratio}
         className={cn('absolute rounded-none', tall ? 'inset-y-0 left-1/2 h-full w-auto -translate-x-1/2' : 'inset-x-0 top-1/2 h-auto w-full -translate-y-1/2')}
         style={{ aspectRatio: `${file.width} / ${file.height}` }}
@@ -83,6 +85,8 @@ const FIT_TONE = { fits: 'text-success-text', neutral: 'text-muted-foreground', 
 /** Figma "Preview panel" body (18:1306): streamed preview, Drive metadata, platform fit. */
 export function FilePreview({ file, contentFolderId, className }: { file: DriveFile; contentFolderId: string; className?: string }) {
   const ratio = aspectLabel(file.width, file.height)
+  // Prefetched by the Library / Browse routes (needed for the "Location" row).
+  const folders = useQuery(driveFoldersQueryOptions).data ?? []
   return (
     <div className={cn('flex flex-col gap-3.5', className)}>
       <Player key={file.id} file={file} />
@@ -96,7 +100,7 @@ export function FilePreview({ file, contentFolderId, className }: { file: DriveF
         <MetaRow label="Size" value={formatSize(file.sizeMb)} />
         <MetaRow label="Format" value={file.codecs ? `${file.format} · ${file.codecs}` : file.format} />
         <MetaRow label="Modified" value={`${formatLongDate(file.modified)} by ${file.modifiedBy}`} />
-        <MetaRow label="Location" value={fileLocation(file, contentFolderId)} />
+        <MetaRow label="Location" value={fileLocation(file, folders, contentFolderId)} />
       </dl>
       <div className="flex flex-col gap-1.5 rounded-lg bg-subtle p-2.5">
         <p className="text-caption font-medium text-muted-foreground">Platform fit</p>

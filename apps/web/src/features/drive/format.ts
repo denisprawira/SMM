@@ -1,5 +1,5 @@
+import { folderChain, type DriveFile, type DriveFolder } from '@smm/shared/drive'
 import type { Platform } from '@/lib/types'
-import { folderChain, type DriveFile } from './data'
 
 /** 42 → "0:42", 768 → "12:48" */
 export function formatDuration(sec: number) {
@@ -34,8 +34,9 @@ function gcd(a: number, b: number): number {
   return b === 0 ? a : gcd(b, a % b)
 }
 
-/** 1080×1920 → "9:16" */
+/** 1080×1920 → "9:16" ('' when Drive reported no dimensions). */
 export function aspectLabel(width: number, height: number) {
+  if (!width || !height) return ''
   const d = gcd(width, height)
   return `${width / d}:${height / d}`
 }
@@ -46,9 +47,9 @@ export const libraryMeta = (f: DriveFile) => (f.kind === 'video' ? `${formatDura
 /** Drive browser card meta: "MP4 · 0:42" / "JPG · 3024×4032". */
 export const browserMeta = (f: DriveFile) => (f.kind === 'video' ? `${f.format} · ${formatDuration(f.durationSec ?? 0)}` : `${f.format} · ${f.width}×${f.height}`)
 
-/** Folder of a file relative to the content folder: "Content 2025 / November". */
-export function fileLocation(f: DriveFile, contentFolderId: string) {
-  const chain = folderChain(f.folderId)
+/** Folder of a file relative to the content folder: "Content 2025 / November" (`folders` = the indexed tree). */
+export function fileLocation(f: DriveFile, folders: readonly DriveFolder[], contentFolderId: string) {
+  const chain = folderChain(folders, f.folderId)
   const start = chain.findIndex((c) => c.id === contentFolderId)
   return chain
     .slice(start >= 0 ? start : 1)

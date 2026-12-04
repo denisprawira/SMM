@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react'
 import { Topbar } from '@/components/layout/topbar'
 import { MetricCard } from '@/components/metric-card'
 import { PageContent, PageHeader } from '@/components/page'
+import { appNow } from '@/lib/clock'
 import { PLATFORM_LABEL } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { accountLabel, analyticsQueryOptions, resolveFilters, type AnalyticsData, type SortKey } from './api'
+import { accountLabel, analyticsQueryOptions, resolveFilters, useAnalyticsMeta, type AnalyticsData, type SortKey } from './api'
 import { PerformanceByPlatformCard, PlatformComparisonCard, TopContentCard } from './breakdowns'
 import { EngagementOverTimeCard, PublishingFrequencyCard, ViewsOverTimeCard } from './charts'
 import { AnalyticsFilterBar } from './filters'
@@ -16,11 +17,11 @@ import { AnalyticsEmpty, ApiErrorCard, ChartSkeleton, MetricSkeleton, TableSkele
 
 const route = getRouteApi('/_app/analytics')
 
-/** Re-renders every 30s so "Data refreshed 14 min ago" stays truthful. */
+/** Re-renders every 30s so "Data refreshed 14 min ago" stays truthful (server clock, DESIGN §10.2). */
 function useNow(interval = 30_000) {
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState(() => appNow())
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), interval)
+    const id = setInterval(() => setNow(appNow()), interval)
     return () => clearInterval(id)
   }, [interval])
   return now
@@ -33,7 +34,8 @@ function AnalyticsHeader() {
 export function AnalyticsPage() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
-  const filters = resolveFilters(search)
+  const meta = useAnalyticsMeta()
+  const filters = resolveFilters(search, meta)
   const { data } = useSuspenseQuery(analyticsQueryOptions(filters))
   const refreshing = useIsMutating({ mutationKey: ['analytics', 'refresh'] }) > 0
   const now = useNow()
@@ -44,7 +46,7 @@ export function AnalyticsPage() {
 
   const failing = data.platforms.filter((p) => data.sync[p].status === 'error')
   const period = search.range === 'custom' ? rangeLabel(data.window.from, data.window.to) : `Last ${data.window.days} days`
-  const scope = filters.account === 'all' ? 'all accounts' : accountLabel(filters.account)
+  const scope = filters.account === 'all' ? 'all accounts' : accountLabel(filters.account, meta)
 
   return (
     <>

@@ -11,7 +11,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { useQueryClient } from '@tanstack/react-query'
 import { PLATFORM_LABEL, type Platform } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { accountsQueryOptions, isPlatform, newConnectionId, PLATFORMS, useCancelConnection, useConnectAccount, type AccountsSearch } from './api'
+import { accountsQueryOptions, isPlatform, newConnectionId, PLATFORMS, resolveConnectionId, useCancelConnection, useConnectAccount, type AccountsSearch } from './api'
 import { CONNECT_COPY } from './platform-copy'
 
 const route = getRouteApi('/_app/accounts/connect')
@@ -23,8 +23,8 @@ const CLOSE_ANIMATION_MS = 200
 
 /**
  * Figma 06 "Connect an account". Lives at `/accounts/connect?platform=…`.
- * Continue starts a simulated OAuth popup (States 30:1017 "Connecting Instagram…");
- * when the platform approves, the account appears in the list with a toast.
+ * Continue starts the platform's OAuth consent (a popup in live mode; the sandbox approves by itself) — States
+ * 30:1017 "Connecting Instagram…"; when the platform approves, the account appears in the list with a toast.
  */
 export function ConnectAccountDialog() {
   const search = route.useSearch()
@@ -59,7 +59,7 @@ export function ConnectAccountDialog() {
 
   const stop = () => {
     const id = connect.variables?.id
-    const pending = queryClient.getQueryData(accountsQueryOptions.queryKey)?.find((a) => a.id === id)
+    const pending = id ? queryClient.getQueryData(accountsQueryOptions.queryKey)?.find((a) => a.id === resolveConnectionId(id)) : undefined
     if (!id || !pending) return
     setCancelledId(id)
     cancel.mutate(pending)

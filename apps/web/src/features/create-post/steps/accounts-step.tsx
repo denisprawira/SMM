@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { PLATFORM_LABEL, type Platform } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { openConsentWindow } from '@/features/accounts/api'
+import { useSession } from '@/features/session/api'
 import { accountsQueryOptions, driveFilesQueryOptions, useReconnectAccount, type DriveFile, type SocialAccount } from '../api'
 import { StepBody } from '../components/step-body'
 import { setTargets, toggleTarget, useDraft, type Draft } from '../draft-store'
@@ -89,7 +91,8 @@ function PlatformCard({
 
 function AccountRow({ account, first, checked, enabled, media }: { account: SocialAccount; first: boolean; checked: boolean; enabled: boolean; media: DriveFile[] }) {
   const reconnect = useReconnectAccount()
-  const pending = reconnect.isPending && reconnect.variables?.id === account.id
+  const { providerMode } = useSession()
+  const pending = reconnect.isPending && reconnect.variables?.account.id === account.id
   const unsupported = account.status === 'connected' && !supportsPlatform(media, account.platform)
 
   return (
@@ -122,7 +125,7 @@ function AccountRow({ account, first, checked, enabled, media }: { account: Soci
             disabled={pending}
             onClick={(e) => {
               e.preventDefault()
-              reconnect.mutate(account)
+              reconnect.mutate({ account, popup: openConsentWindow(providerMode) })
             }}
           >
             Reconnect

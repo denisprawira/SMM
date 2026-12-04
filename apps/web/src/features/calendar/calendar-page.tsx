@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react'
 import { MobileFilterButton, Topbar } from '@/components/layout/topbar'
 import { PageContent } from '@/components/page'
 import { Button } from '@/components/ui/button'
-import { CALENDAR_TODAY, calendarQueryOptions, filterPosts, hasFilters, type CalendarFilters, type CalendarSearch, type CalendarView } from './api'
+import { calendarToday, calendarQueryOptions, filterPosts, hasFilters, type CalendarFilters, type CalendarSearch, type CalendarView } from './api'
 import { CalendarActionsProvider } from './components/calendar-actions-provider'
 import { CalendarToolbar } from './components/calendar-toolbar'
 import { DayView } from './components/day-view'
@@ -16,6 +16,7 @@ import { MonthView } from './components/month-view'
 import { StatusLegend } from './components/parts'
 import { WeekView } from './components/week-view'
 import { monthKeyOf, shiftDate } from './date-utils'
+import { accountsQueryOptions } from '@/features/accounts/api'
 
 const route = getRouteApi('/_app/calendar')
 
@@ -30,9 +31,11 @@ export function CalendarPage() {
   const navigate = route.useNavigate()
   const [filtersOpen, setFiltersOpen] = useState(false)
 
-  const date = search.date ?? CALENDAR_TODAY
+  const date = search.date ?? calendarToday()
   const view = search.view ?? 'month'
-  const { platform, status, account } = search
+  const { platform, status } = search
+  const { data: accounts } = useSuspenseQuery(accountsQueryOptions)
+  const account = search.account && accounts.some((a) => a.id === search.account) ? search.account : undefined
   const filters: CalendarFilters = useMemo(() => ({ platform, status, account }), [platform, status, account])
   const { data: allPosts } = useSuspenseQuery(calendarQueryOptions(monthKeyOf(date)))
   const posts = useMemo(() => filterPosts(allPosts, filters), [allPosts, filters])
@@ -43,7 +46,7 @@ export function CalendarPage() {
     navigate({
       search: (prev) => {
         const next = { ...prev, ...patch }
-        return { ...next, date: next.date === CALENDAR_TODAY ? undefined : next.date }
+        return { ...next, date: next.date === calendarToday() ? undefined : next.date }
       },
       replace,
     })
@@ -93,7 +96,7 @@ export function CalendarPage() {
                   date={date}
                   filters={filters}
                   onShift={(dir) => setDate(shiftDate(date, 'day', dir))}
-                  onToday={() => setDate(CALENDAR_TODAY)}
+                  onToday={() => setDate(calendarToday())}
                   onViewChange={(v) => go({ view: v })}
                   onFiltersChange={setFilters}
                 />
@@ -106,7 +109,7 @@ export function CalendarPage() {
                 date={date}
                 filters={filters}
                 onShift={(dir) => setDate(shiftDate(date, view, dir))}
-                onToday={() => setDate(CALENDAR_TODAY)}
+                onToday={() => setDate(calendarToday())}
                 onViewChange={(v) => go({ view: v })}
                 onFiltersChange={setFilters}
               />

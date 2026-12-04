@@ -35,7 +35,7 @@ export function useScheduleDraft(post: CalendarPost, at: string) {
     .filter((c) => c.at !== c.from)
   const timezoneChanged = draft.timezone !== post.timezone
   const dirty = changes.length > 0 || timezoneChanged
-  const error = movable.length === 0 ? 'Every target has already gone out.' : changes.some((c) => isPast(c.at)) ? 'Pick a time in the future.' : null
+  const error = movable.length === 0 ? 'Every target has already gone out.' : changes.some((c) => isPast(c.at, draft.timezone)) ? 'Pick a time in the future.' : null
 
   const input: RescheduleInput = {
     postId: post.id,

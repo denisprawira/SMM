@@ -1,8 +1,11 @@
+import { accountDisplayLabel } from '@smm/shared'
+import { useSuspenseQuery } from '@tanstack/react-query'
 import { PlatformLogo } from '@/components/platform-logo'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PLATFORM_LABEL, type Platform } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { CALENDAR_ACCOUNTS, CALENDAR_PLATFORMS, CALENDAR_STATUSES, STATUS_LABEL, type CalendarFilters, type CalendarStatus } from '../api'
+import { accountsQueryOptions } from '@/features/accounts/api'
+import { CALENDAR_PLATFORMS, CALENDAR_STATUSES, STATUS_LABEL, type CalendarFilters, type CalendarStatus } from '../api'
 import { STATUS_TONE } from '../styles'
 
 type FilterProps<T> = { value?: T; onChange: (value: T | undefined) => void; className?: string }
@@ -48,6 +51,10 @@ export function StatusFilter({ value, onChange, className }: FilterProps<Calenda
 }
 
 export function AccountFilter({ value, onChange, className }: FilterProps<string>) {
+  const { data: accounts } = useSuspenseQuery(accountsQueryOptions)
+  const calendarAccounts = accounts
+    .filter((account) => account.status === 'connected' || (account.status === 'reauth' && account.hasTargets))
+    .sort((a, b) => CALENDAR_PLATFORMS.indexOf(a.platform) - CALENDAR_PLATFORMS.indexOf(b.platform))
   return (
     <Select value={value ?? 'all'} onValueChange={(v) => onChange(fromSelect<string>(v))}>
       <SelectTrigger aria-label="Account" className={className}>
@@ -55,10 +62,10 @@ export function AccountFilter({ value, onChange, className }: FilterProps<string
       </SelectTrigger>
       <SelectContent position="popper" align="end">
         <SelectItem value="all">All accounts</SelectItem>
-        {CALENDAR_ACCOUNTS.map((a) => (
+        {calendarAccounts.map((a) => (
           <SelectItem key={a.id} value={a.id}>
             <PlatformLogo platform={a.platform} size={16} />
-            {a.handle}
+            {accountDisplayLabel(a)}
           </SelectItem>
         ))}
       </SelectContent>

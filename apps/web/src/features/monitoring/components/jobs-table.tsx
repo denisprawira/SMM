@@ -11,7 +11,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { PLATFORM_LABEL } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import {
-  ACCOUNTS,
   cancellableIds,
   failedIds,
   focusJobId,
@@ -224,7 +223,7 @@ function PostRow({ post, open, onToggle, selected, onSelect }: { post: JobPost; 
 function TargetRow({ post, target, flat = false, selected, onSelect }: { post: JobPost; target: JobTarget; flat?: boolean } & Partial<Omit<Selection, 'onClear'>>) {
   const openJob = useOpenJob()
   const isSelected = flat && selected?.has(target.id)
-  const account = ACCOUNTS[target.account]
+  const handle = target.accountHandle
   const published = publishedLabel(post, target)
   return (
     <TableRow data-state={isSelected ? 'selected' : undefined} className="cursor-pointer" onClick={(e) => !isFromControl(e.target) && openJob(target.id)}>
@@ -250,9 +249,9 @@ function TargetRow({ post, target, flat = false, selected, onSelect }: { post: J
               search
               className="truncate text-body-sm text-foreground outline-none hover:underline focus-visible:underline"
             >
-              {flat ? post.title : account.handle}
+              {flat ? post.title : handle}
             </Link>
-            <span className="truncate text-caption text-tertiary">{flat ? `${account.handle} · ${PLATFORM_LABEL[target.platform]}` : PLATFORM_LABEL[target.platform]}</span>
+            <span className="truncate text-caption text-tertiary">{flat ? `${handle} · ${PLATFORM_LABEL[target.platform]}` : PLATFORM_LABEL[target.platform]}</span>
           </div>
         </div>
       </TableCell>

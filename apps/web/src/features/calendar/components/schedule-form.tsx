@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { useCalendarActions } from '../actions-context'
-import { CALENDAR_TODAY, isMovable, TIMEZONES, useReschedulePost, type CalendarEntry, type CalendarPost } from '../api'
+import { calendarToday, isMovable, TIMEZONES, useReschedulePost, type CalendarEntry, type CalendarPost } from '../api'
 import { formatLongDate, formatMinutes, minutesOf, toDateKey } from '../date-utils'
 import { useScheduleDraft, type ScheduleDraftState } from '../use-schedule-draft'
 import { TargetRow } from './parts'
@@ -60,7 +60,7 @@ function DateField({ value, onChange, disabled, id }: { value: string; onChange:
           weekStartsOn={1}
           selected={parseISO(value)}
           defaultMonth={parseISO(value)}
-          disabled={{ before: parseISO(CALENDAR_TODAY) }}
+          disabled={{ before: parseISO(calendarToday()) }}
           onSelect={(d) => {
             if (!d) return
             onChange(toDateKey(d))

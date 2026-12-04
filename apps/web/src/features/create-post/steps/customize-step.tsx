@@ -156,5 +156,5 @@ function Preview({ draft, platform, targets, media }: { draft: Draft; platform: 
   const tone = s && (s.platform === 'tiktok' || s.platform === 'instagram') && !isCarousel(media) ? frameTones(media[0].tone)[s.coverFrame] : media[0].tone
   const text = s?.platform === 'youtube' ? s.title || captionFor(draft, account.id) : captionFor(draft, account.id)
   const handle = platform === 'facebook' ? account.name : account.handle
-  return <PhonePreview platform={platform} handle={handle} text={text} tone={tone} slides={isCarousel(media) ? media.length : 1} />
+  return <PhonePreview platform={platform} handle={handle} text={text} tone={tone} src={media[0].thumbnailUrl} slides={isCarousel(media) ? media.length : 1} />
 }

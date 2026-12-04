@@ -1,3 +1,4 @@
+import { INVITE_EMAIL_RE } from '@smm/shared/settings'
 import { MailX, UserMinus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import {
@@ -18,7 +19,8 @@ import { useSession } from '@/features/session/api'
 import { ASSIGNABLE_ROLES, useInviteMember, useRemoveMember, type AssignableRole, type TeamMember } from '../api'
 import { TextField } from './form'
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+/** Same rule the server applies to `POST /api/settings/team/invites`. */
+const EMAIL_RE = INVITE_EMAIL_RE
 
 /* ── Invite member ─────────────────────────────────────────────────── */
 

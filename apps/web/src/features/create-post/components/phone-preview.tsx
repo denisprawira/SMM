@@ -11,11 +11,11 @@ const FEED_LABEL: Record<Platform, string> = { tiktok: 'For You', instagram: 'Re
  * CSS + Thumbnail — the media tone, a bottom scrim, feed label, action rail
  * and the caption (title for YouTube) clamped to three lines.
  */
-export function PhonePreview({ platform, handle, text, tone, slides = 1, className }: { platform: Platform; handle: string; text: string; tone: ThumbnailTone; slides?: number; className?: string }) {
+export function PhonePreview({ platform, handle, text, tone, src, slides = 1, className }: { platform: Platform; handle: string; text: string; tone: ThumbnailTone; src?: string; slides?: number; className?: string }) {
   return (
     <div className={cn('shrink-0 rounded-[36px] bg-inverse p-2', className)} role="img" aria-label={`${FEED_LABEL[platform]} preview for ${handle}`}>
       <div className="relative h-[480px] w-[236px] overflow-hidden rounded-[28px] bg-inverse">
-        <Thumbnail tone={tone} ratio={236 / 480} className="absolute inset-0 h-full w-full rounded-none" />
+        <Thumbnail tone={tone} src={src} ratio={236 / 480} className="absolute inset-0 h-full w-full rounded-none" />
         <span aria-hidden className="absolute inset-x-0 top-[260px] h-[220px] bg-linear-to-b from-black/0 to-black/70" />
         <div className="absolute inset-x-0 top-0 flex items-center gap-1.5 px-3.5 py-4">
           <PlatformLogo platform={platform} size={16} />

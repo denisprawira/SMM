@@ -14,7 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { PLATFORM_LABEL, type Platform } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { ACCOUNTS, accountPlatforms, DATA_END, DATA_START, MAX_RANGE_DAYS, PLATFORMS, resolveFilters, useRefreshAnalytics, type AnalyticsRange } from './api'
+import { accountPlatforms, MAX_RANGE_DAYS, PLATFORMS, resolveFilters, useAnalyticsMeta, useRefreshAnalytics, type AnalyticsRange } from './api'
 import { rangeLabel, relativeTime } from './format'
 
 const route = getRouteApi('/_app/analytics')
@@ -37,7 +37,8 @@ const useIsDesktop = () => useMediaQuery(desktopQuery)
 export function AnalyticsFilterBar({ refreshedAt, now }: { refreshedAt?: number; now: number }) {
   const search = route.useSearch()
   const navigate = route.useNavigate()
-  const { from, to } = resolveFilters(search)
+  const meta = useAnalyticsMeta()
+  const { from, to } = resolveFilters(search, meta)
   const range: AnalyticsRange = search.range ?? '30d'
   const platform = search.platform ?? 'all'
   const account = search.account ?? 'all'
@@ -52,18 +53,18 @@ export function AnalyticsFilterBar({ refreshedAt, now }: { refreshedAt?: number;
   const setPlatform = (value: string) => {
     const next = value === 'all' ? undefined : (value as Platform)
     // Drop an account that doesn't publish to the newly selected platform.
-    const keepAccount = !next || account === 'all' || accountPlatforms(account).includes(next)
+    const keepAccount = !next || account === 'all' || accountPlatforms(account, meta).includes(next)
     navigate({ search: (prev) => ({ ...prev, platform: next, account: keepAccount ? prev.account : undefined }), replace: true })
   }
   const setAccount = (value: string) => navigate({ search: (prev) => ({ ...prev, account: value === 'all' ? undefined : value }), replace: true })
 
-  const accounts = ACCOUNTS.filter((a) => platform === 'all' || accountPlatforms(a.value).includes(platform))
+  const accounts = meta.accounts.filter((a) => platform === 'all' || accountPlatforms(a.value, meta).includes(platform))
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <SegmentedControl aria-label="Date range" value={range} options={RANGE_OPTIONS} onValueChange={setRange} className="hidden md:inline-flex" />
       <SegmentedControl aria-label="Date range" value={range} options={RANGE_OPTIONS} onValueChange={setRange} fill className="md:hidden" />
-      <DateRangePicker open={pickerOpen} onOpenChange={setPickerOpen} from={from} to={to} onApply={setCustom} />
+      <DateRangePicker open={pickerOpen} onOpenChange={setPickerOpen} from={from} to={to} dataStart={meta.dataStart} dataEnd={meta.dataEnd} onApply={setCustom} />
       <div className="flex w-full gap-2 md:contents">
         <Select value={platform} onValueChange={setPlatform}>
           <SelectTrigger aria-label="Platform" className="min-w-0 flex-1 md:flex-none">
@@ -99,7 +100,24 @@ export function AnalyticsFilterBar({ refreshedAt, now }: { refreshedAt?: number;
   )
 }
 
-function DateRangePicker({ open, onOpenChange, from, to, onApply }: { open: boolean; onOpenChange: (open: boolean) => void; from: string; to: string; onApply: (from: string, to: string) => void }) {
+function DateRangePicker({
+  open,
+  onOpenChange,
+  from,
+  to,
+  dataStart,
+  dataEnd,
+  onApply,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  from: string
+  to: string
+  /** Selectable window (`GET /api/analytics/meta`). */
+  dataStart: string
+  dataEnd: string
+  onApply: (from: string, to: string) => void
+}) {
   const desktop = useIsDesktop()
   const [draft, setDraft] = useState<DateRange | undefined>()
   const [month, setMonth] = useState<Date>()
@@ -128,9 +146,9 @@ function DateRangePicker({ open, onOpenChange, from, to, onApply }: { open: bool
           numberOfMonths={desktop ? 2 : 1}
           month={month}
           onMonthChange={setMonth}
-          startMonth={toDate(DATA_START)}
-          endMonth={toDate(DATA_END)}
-          disabled={[{ before: toDate(DATA_START) }, { after: toDate(DATA_END) }]}
+          startMonth={toDate(dataStart)}
+          endMonth={toDate(dataEnd)}
+          disabled={[{ before: toDate(dataStart) }, { after: toDate(dataEnd) }]}
           max={MAX_RANGE_DAYS}
           selected={draft}
           onSelect={setDraft}

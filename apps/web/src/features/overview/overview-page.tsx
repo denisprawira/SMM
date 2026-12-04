@@ -14,10 +14,10 @@ import { Card, CardAction, CardDescription, CardHeader, CardTitle } from '@/comp
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSession } from '@/features/session/api'
-import { PLATFORM_LABEL } from '@/lib/types'
+import { PLATFORM_LABEL, type Trend } from '@/lib/types'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
-import { ACCOUNT_OPTIONS, overviewQueryOptions, useResolveAttention, type AttentionItem, type OverviewData, type OverviewRange, type TrendPoint } from './api'
+import { overviewQueryOptions, useAccountOptions, useResolveAttention, type AttentionItem, type OverviewData, type OverviewRange, type TrendPoint } from './api'
 
 const route = getRouteApi('/_app/')
 
@@ -38,7 +38,10 @@ function greeting(date = new Date()) {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-const pct = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n)}%`
+/** "+12.4" / "−3.1" — Figma shows rises; shorter windows can fall (true minus sign, like the platform split). */
+const signed = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n)}`
+const pct = (n: number) => `${signed(n)}%`
+const trendOf = (n: number): Trend => (n >= 0 ? 'up' : 'down')
 
 export function OverviewPage() {
   const { range = '30d', account = 'all' } = route.useSearch()
@@ -97,6 +100,7 @@ function OverviewHeader({
   onAccountChange: (a: string) => void
 }) {
   const session = useSession()
+  const accountOptions = useAccountOptions()
   const n = session.workspace.connectedAccounts
   return (
     <header className="flex flex-col gap-4 md:flex-row md:items-end md:gap-2.5 xl:gap-3">
@@ -118,7 +122,7 @@ function OverviewHeader({
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper" align="end">
-          {ACCOUNT_OPTIONS.map((o) => (
+          {accountOptions.map((o) => (
             <SelectItem key={o.value} value={o.value}>
               {o.label}
             </SelectItem>
@@ -165,7 +169,7 @@ function DesktopMetrics({ data, days, className }: { data: OverviewData; days: n
   const total = m.attention.failed + m.attention.reauth
   return (
     <div className={cn('items-stretch gap-4', className)}>
-      <MetricCard className="flex-1" label="Published" icon={Send} value={String(m.published.value)} trend="up" delta={`+${m.published.delta}`} compare={`posts vs. prev. ${days} days`} />
+      <MetricCard className="flex-1" label="Published" icon={Send} value={String(m.published.value)} trend={trendOf(m.published.delta)} delta={signed(m.published.delta)} compare={`posts vs. prev. ${days} days`} />
       <MetricCard className="flex-1" label="Scheduled" icon={Calendar} value={String(m.scheduled.value)} trend="neutral" delta="Next" compare={m.scheduled.nextLabel} />
       <MetricCard
         className="flex-1"
@@ -177,8 +181,8 @@ function DesktopMetrics({ data, days, className }: { data: OverviewData; days: n
         compare={`${m.attention.reauth} need reauth`}
         tone={total > 0 ? 'warning' : 'default'}
       />
-      <MetricCard className="flex-1" label="Total views" icon={Eye} value={m.views.value} trend="up" delta={`+${m.views.deltaPct}%`} compare={`vs. prev. ${days} days`} />
-      <MetricCard className="flex-1" label="Total engagement" icon={Heart} value={m.engagement.value} trend="up" delta={`+${m.engagement.deltaPct}%`} compare={`vs. prev. ${days} days`} />
+      <MetricCard className="flex-1" label="Total views" icon={Eye} value={m.views.value} trend={trendOf(m.views.deltaPct)} delta={pct(m.views.deltaPct)} compare={`vs. prev. ${days} days`} />
+      <MetricCard className="flex-1" label="Total engagement" icon={Heart} value={m.engagement.value} trend={trendOf(m.engagement.deltaPct)} delta={pct(m.engagement.deltaPct)} compare={`vs. prev. ${days} days`} />
     </div>
   )
 }
@@ -188,12 +192,12 @@ function TabletMetrics({ data, className }: { data: OverviewData; className?: st
   const card = 'w-[298px]'
   return (
     <div className={cn('flex-wrap gap-3', className)}>
-      <MetricCard className={card} label="Published" icon={Send} value={String(m.published.value)} trend="up" delta={`+${m.published.delta}`} compare="posts" />
+      <MetricCard className={card} label="Published" icon={Send} value={String(m.published.value)} trend={trendOf(m.published.delta)} delta={signed(m.published.delta)} compare="posts" />
       <MetricCard className={card} label="Scheduled" icon={Calendar} value={String(m.scheduled.value)} trend="neutral" delta="Next" compare={m.scheduled.nextAt} />
       <MetricCard className={card} label="Needs attention" icon={TriangleAlert} value={String(m.attention.failed + m.attention.reauth)} trend="down" delta={`${m.attention.failed} failed`} compare={`${m.attention.reauth} reauth`} />
-      <MetricCard className={card} label="Total views" icon={Eye} value={m.views.value} trend="up" delta={`+${m.views.deltaPct}%`} compare="vs prev." />
-      <MetricCard className={card} label="Engagement" icon={Heart} value={m.engagement.value} trend="up" delta={`+${m.engagement.deltaPct}%`} compare="vs prev." />
-      <MetricCard className={card} label="Eng. rate" icon={Activity} value={`${m.engagementRate.value}%`} trend="up" delta={`+${m.engagementRate.deltaPt} pt`} compare="vs prev." />
+      <MetricCard className={card} label="Total views" icon={Eye} value={m.views.value} trend={trendOf(m.views.deltaPct)} delta={pct(m.views.deltaPct)} compare="vs prev." />
+      <MetricCard className={card} label="Engagement" icon={Heart} value={m.engagement.value} trend={trendOf(m.engagement.deltaPct)} delta={pct(m.engagement.deltaPct)} compare="vs prev." />
+      <MetricCard className={card} label="Eng. rate" icon={Activity} value={`${m.engagementRate.value}%`} trend={trendOf(m.engagementRate.deltaPt)} delta={`${signed(m.engagementRate.deltaPt)} pt`} compare="vs prev." />
     </div>
   )
 }
@@ -212,10 +216,10 @@ function MobileMetrics({ data, className }: { data: OverviewData; className?: st
   const m = data.metrics
   return (
     <div className={cn('grid grid-cols-2 gap-2.5', className)}>
-      <CompactMetric label="Published" value={String(m.published.value)} note={`+${m.published.delta}`} positive />
+      <CompactMetric label="Published" value={String(m.published.value)} note={signed(m.published.delta)} positive={m.published.delta >= 0} />
       <CompactMetric label="Scheduled" value={String(m.scheduled.value)} note={`Next ${m.scheduled.nextAt}`} />
-      <CompactMetric label="Views" value={m.views.value} note={`+${m.views.deltaPct}%`} positive />
-      <CompactMetric label="Engagement" value={m.engagement.value} note={`+${m.engagement.deltaPct}%`} positive />
+      <CompactMetric label="Views" value={m.views.value} note={pct(m.views.deltaPct)} positive={m.views.deltaPct >= 0} />
+      <CompactMetric label="Engagement" value={m.engagement.value} note={pct(m.engagement.deltaPct)} positive={m.engagement.deltaPct >= 0} />
     </div>
   )
 }
@@ -270,7 +274,7 @@ function LegendDot({ className, label }: { className: string; label: string }) {
 }
 
 function PerformanceCard({ data, trend, days, account, className }: { data: OverviewData; trend: TrendPoint[]; days: number; account: string; className?: string }) {
-  const scope = ACCOUNT_OPTIONS.find((a) => a.value === account)?.label ?? 'All platforms'
+  const scope = useAccountOptions().find((a) => a.value === account)?.label ?? 'All platforms'
   return (
     <Card className={className}>
       <CardHeader>

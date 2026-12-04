@@ -36,10 +36,10 @@ export function PostSummary({ showStatus = false, className }: { showStatus?: bo
 
       <Section title="Media">
         {media.length === 0 ? (
-          <p className="text-body-sm text-tertiary">Pick a file from Drive in step 1</p>
+          <p className="text-body-sm text-tertiary">Pick or upload media in step 1</p>
         ) : (
           <div className="flex w-full items-center gap-2.5">
-            <Thumbnail tone={media[0].tone} ratio={1} className="size-11 rounded-md" />
+            <Thumbnail tone={media[0].tone} src={media[0].thumbnailUrl} ratio={1} className="size-11 rounded-md" />
             <div className="flex min-w-0 flex-col gap-0.5">
               <p className="truncate text-body-sm font-medium text-foreground">{isCarousel(media) ? `${media.length} ${media.length === 1 ? 'image' : 'images'} · carousel` : media[0].name}</p>
               <p className="truncate text-caption text-tertiary">{mediaMeta(media)}</p>
@@ -79,7 +79,11 @@ export function PostSummary({ showStatus = false, className }: { showStatus?: bo
       <div className="min-h-0 flex-1" />
       <div className="flex w-full items-start gap-2 rounded-lg bg-subtle py-2.5 pr-1.5 pl-2.5">
         <Lock aria-hidden className="mt-px size-3.5 shrink-0 text-tertiary" />
-        <p className="text-caption text-muted-foreground">Relay stores a reference to your Drive file, not the file. It’s streamed to each platform at publish time.</p>
+        <p className="text-caption text-muted-foreground">
+          {media.some((m) => m.source === 'local')
+            ? 'Uploaded media is stored temporarily for publishing and streamed to each platform.'
+            : 'Relay stores a reference to your Drive file, not the file. It’s streamed to each platform at publish time.'}
+        </p>
       </div>
     </aside>
   )

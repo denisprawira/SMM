@@ -14,9 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { driveQueryOptions, fileTotal, syncedAgo, useSyncDrive, type DriveState } from '@/features/drive/api'
+import { driveQueryOptions, fileTotal, syncedAgo, useSyncDrive, type DriveFile, type DriveState } from '@/features/drive/api'
 import { ChangeFolderDialog } from '@/features/drive/components/change-folder-dialog'
-import type { DriveFile } from '@/features/drive/data'
 import { driveFileUrl, formatCount, formatDuration, formatShortDate, formatSize, formatTotal } from '@/features/drive/format'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
@@ -104,7 +103,7 @@ function ConnectedLibrary({
   const view = search.view ?? 'grid'
 
   const createPost = () => {
-    sendToCreatePost(selected.map((f) => f.id))
+    sendToCreatePost(selected.map((f) => f.id), files)
     selection.clear()
     goTo({ to: '/create' })
   }
@@ -496,7 +495,7 @@ function FileTable({ files, selectedIds, onToggle, className }: { files: DriveFi
                 </TableCell>
                 <TableCell>
                   <div className="flex min-w-0 items-center gap-3">
-                    <Thumbnail tone={f.tone} ratio={16 / 9} className="h-9 w-16 rounded-md">
+                    <Thumbnail tone={f.tone} src={f.thumbnailUrl} ratio={16 / 9} className="h-9 w-16 rounded-md">
                       <SelectedRing show={checked} />
                     </Thumbnail>
                     <span className="truncate text-body-sm font-medium text-foreground">{f.name}</span>

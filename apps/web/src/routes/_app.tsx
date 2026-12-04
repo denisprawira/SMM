@@ -1,10 +1,18 @@
-import { createFileRoute, Outlet } from '@tanstack/react-router'
+import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 import { AppShell } from '@/components/layout/app-shell'
 import { sessionQueryOptions } from '@/features/session/api'
+import { isApiError } from '@/lib/api'
 
-/** Pathless layout: sidebar / rail / bottom nav around every app page. */
+/** Pathless layout: sidebar / rail / bottom nav around every app page. Needs a session (401 → /sign-in). */
 export const Route = createFileRoute('/_app')({
-  loader: ({ context }) => context.queryClient.ensureQueryData(sessionQueryOptions),
+  beforeLoad: async ({ context, location }) => {
+    try {
+      await context.queryClient.ensureQueryData(sessionQueryOptions)
+    } catch (error) {
+      if (isApiError(error, 401)) throw redirect({ to: '/sign-in', search: { redirect: location.href } })
+      throw error
+    }
+  },
   component: () => (
     <AppShell>
       <Outlet />

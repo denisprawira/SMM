@@ -1,6 +1,16 @@
 import { redirect } from '@tanstack/react-router'
+import { zoneLabel } from '@smm/shared'
+import {
+  CAPTION_LIMIT,
+  FACEBOOK_HOOK_LENGTH,
+  TITLE_LIMIT,
+  scheduleError as sharedScheduleError,
+  targetIssues as sharedTargetIssues,
+  type TargetIssues,
+} from '@smm/shared/create-post'
 import { PLATFORM_LABEL, type Platform, type ThumbnailTone } from '@/lib/types'
-import { BEST_TIMES, EXISTING_POSTS, MOCK_NOW, type DriveFile, type SocialAccount } from './api'
+import { appNow, appToday, workspaceTimeZone } from '@/lib/clock'
+import type { BestTime, DriveFile, SocialAccount } from './api'
 import { draftStore, STAGGER_OFFSET, type Draft, type Schedule, type TargetSettings } from './draft-store'
 
 /* ── Steps ─────────────────────────────────────────────────────────── */
@@ -64,10 +74,7 @@ export type CustomizeSearch = { target?: string; preview?: Platform }
 export const PLATFORM_ORDER: Platform[] = ['tiktok', 'instagram', 'youtube', 'facebook']
 export const PLATFORM_SHORT: Record<Platform, string> = { tiktok: 'TikTok', instagram: 'IG', youtube: 'YT', facebook: 'FB' }
 
-export const CAPTION_LIMIT: Record<Platform, number> = { tiktok: 2200, instagram: 2200, youtube: 5000, facebook: 63206 }
-export const TITLE_LIMIT = 100
-/** Facebook truncates feed captions after ~3 lines. */
-export const FACEBOOK_HOOK_LENGTH = 125
+export { CAPTION_LIMIT, FACEBOOK_HOOK_LENGTH, TITLE_LIMIT }
 
 /** "@northwind.studio" for TikTok/Instagram, the channel/page name for YouTube/Facebook. */
 export const targetLabel = (a: SocialAccount) => (a.platform === 'tiktok' || a.platform === 'instagram' ? a.handle : a.name)
@@ -96,15 +103,16 @@ export function isCarousel(media: DriveFile[]) {
   return media.length > 0 && media[0].kind === 'image'
 }
 
-/** "From Drive · 0:42 · 248 MB · 9:16" */
+/** "From Drive · 0:42 · 248 MB · 9:16" or "From device · …" */
 export function mediaMeta(media: DriveFile[]) {
   if (media.length === 0) return ''
+  const srcLabel = media.every((m) => m.source === 'local') ? 'From device' : media.some((m) => m.source === 'local') ? 'Drive & device' : 'From Drive'
   if (isCarousel(media)) {
     const mb = media.reduce((sum, m) => sum + m.sizeMb, 0)
-    return `From Drive · ${media[0].format} · ${mb.toFixed(1)} MB`
+    return `${srcLabel} · ${media[0].format} · ${mb.toFixed(1)} MB`
   }
   const m = media[0]
-  return `From Drive · ${m.duration} · ${m.sizeMb} MB · ${m.aspect}`
+  return `${srcLabel} · ${m.duration} · ${m.sizeMb.toFixed(1)} MB · ${m.aspect}`
 }
 
 /** Frames sampled from the video for the cover picker (Figma tones). */
@@ -182,23 +190,8 @@ export function isEdited(draft: Draft, targetId: string) {
   return s.platform === 'youtube' ? s.description !== null : s.caption !== null
 }
 
-export type TargetIssues = { errors: string[]; suggestions: string[] }
-
-export function targetIssues(draft: Draft, targetId: string): TargetIssues {
-  const s = draft.settings[targetId]
-  const errors: string[] = []
-  const suggestions: string[] = []
-  if (!s) return { errors, suggestions }
-  const caption = captionFor(draft, targetId)
-  if (caption.length > CAPTION_LIMIT[s.platform]) errors.push(`${s.platform === 'youtube' ? 'Description' : 'Caption'} is over the ${CAPTION_LIMIT[s.platform].toLocaleString('en-US')}-character limit`)
-  if (s.platform === 'youtube') {
-    if (!s.title.trim()) errors.push('Add a title — YouTube requires one')
-    else if (s.title.length > TITLE_LIMIT) errors.push('Title is over 100 characters')
-    if (s.publishAs === 'video' && !s.thumbnailId) suggestions.push('Pick a custom thumbnail from your Drive')
-  }
-  if (s.platform === 'facebook' && caption.length > FACEBOOK_HOOK_LENGTH) suggestions.push('Feed cuts captions after 3 lines — consider a shorter hook')
-  return { errors, suggestions }
-}
+export type { TargetIssues }
+export const targetIssues = sharedTargetIssues
 
 /** Targets list icon: ✓ reviewed, ! needs attention, … untouched (uses shared defaults). */
 export function targetStatus(draft: Draft, account: SocialAccount): 'ready' | 'attention' | 'idle' {
@@ -236,29 +229,10 @@ export function excerpt(text: string, max = 54) {
 }
 
 /** "autumn_lookbook_reel_v3.mp4" → "Autumn lookbook reel". */
-export function postTitle(media: DriveFile[]) {
-  if (media.length === 0) return 'Untitled post'
-  const base = media[0].name
-    .replace(/\.[a-z0-9]+$/i, '')
-    .replace(/[_-]v\d+$/i, '')
-    .replace(/[_-]+/g, ' ')
-    .trim()
-  const title = base.charAt(0).toUpperCase() + base.slice(1)
-  return media.length > 1 ? `${title} carousel` : title
-}
-
 /* ── Time zones & schedule ─────────────────────────────────────────── */
 
-export const WORKSPACE_TZ = 'America/New_York'
-
-export const TIMEZONES = [
-  { value: 'America/New_York', label: 'America/New_York (EST)' },
-  { value: 'America/Chicago', label: 'America/Chicago (CST)' },
-  { value: 'America/Denver', label: 'America/Denver (MST)' },
-  { value: 'America/Los_Angeles', label: 'America/Los_Angeles (PST)' },
-  { value: 'Europe/London', label: 'Europe/London (GMT)' },
-  { value: 'UTC', label: 'UTC' },
-] as const
+const CREATE_POST_TIMEZONES = ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'UTC']
+export const TIMEZONES = CREATE_POST_TIMEZONES.map((value) => ({ value, label: zoneLabel(value) }))
 
 const CITY: Record<string, string> = {
   'America/New_York': 'New York',
@@ -324,15 +298,15 @@ export function fromIsoDate(date: string) {
   return new Date(y, m - 1, d)
 }
 
-export const mockToday = () => fromIsoDate(fmt(MOCK_NOW, WORKSPACE_TZ, { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/(\d+)\/(\d+)\/(\d+)/, '$3-$1-$2'))
+export const workspaceTodayDate = () => fromIsoDate(appToday())
 
-export function defaultSchedule(targets: SocialAccount[]): Schedule {
-  const best = BEST_TIMES[0]
+export function defaultSchedule(targets: SocialAccount[], bestTimes: BestTime[] = [], timezone = workspaceTimeZone()): Schedule {
+  const best = bestTimes[0] ?? { date: appToday(), minutes: 18 * 60, label: '6:00 PM' }
   return {
     mode: 'schedule',
     date: best.date,
     minutes: best.minutes,
-    timezone: WORKSPACE_TZ,
+    timezone,
     stagger: true,
     offsets: Object.fromEntries(targets.map((t) => [t.id, STAGGER_OFFSET[t.platform]])),
   }
@@ -351,10 +325,7 @@ export function targetTimes(schedule: Schedule, targets: SocialAccount[]): Targe
 }
 
 export function scheduleError(schedule: Schedule | null): string | null {
-  if (!schedule) return 'Pick when this should go out'
-  if (schedule.mode === 'now') return null
-  if (zonedInstant(schedule.date, schedule.minutes, schedule.timezone).getTime() <= MOCK_NOW.getTime()) return 'Pick a time in the future'
-  return null
+  return sharedScheduleError(schedule, appNow())
 }
 
 /** "Thu, Nov 27 · 6:00–7:00 PM EST" (or a single time). */
@@ -381,9 +352,9 @@ export function audienceLocal(instant: Date, account: SocialAccount) {
 }
 
 /** Info / warning about other posts already on the chosen day. */
-export function spacingNote(schedule: Schedule, times: TargetTime[]) {
+export function spacingNote(schedule: Schedule, times: TargetTime[], occupancy: Record<string, number[]> = {}) {
   if (schedule.mode !== 'schedule' || times.length === 0) return null
-  const existing = EXISTING_POSTS[schedule.date] ?? []
+  const existing = occupancy[schedule.date] ?? []
   if (existing.length === 0) return null
   const day = dateLabel(schedule.date, false)
   const list = existing.map(minutesLabel).join(', ')

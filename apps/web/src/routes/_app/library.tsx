@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { driveQueryOptions } from '@/features/drive/api'
+import { driveFoldersQueryOptions, driveQueryOptions } from '@/features/drive/api'
 import { libraryFilesQueryOptions, validateLibrarySearch } from '@/features/library/api'
 import { LibraryPending } from '@/features/library/components/library-states'
 import { LibraryPage } from '@/features/library/library-page'
@@ -9,7 +9,10 @@ export const Route = createFileRoute('/_app/library')({
   validateSearch: validateLibrarySearch,
   loader: async ({ context }) => {
     const drive = await context.queryClient.ensureQueryData(driveQueryOptions)
-    if (drive.connected) await context.queryClient.ensureQueryData(libraryFilesQueryOptions(drive.folderId))
+    if (drive.connected) {
+      // Folder tree: file locations in previews and the Change-folder options.
+      await Promise.all([context.queryClient.ensureQueryData(libraryFilesQueryOptions(drive.folderId)), context.queryClient.ensureQueryData(driveFoldersQueryOptions)])
+    }
   },
   pendingComponent: LibraryPending,
   pendingMs: 150,

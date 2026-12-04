@@ -10,7 +10,8 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { accountsQueryOptions, BEST_TIMES } from '../api'
+import { accountsQueryOptions, bestTimesQueryOptions, occupancyQueryOptions } from '../api'
+import { useSession } from '@/features/session/api'
 import { StepBody } from '../components/step-body'
 import { ensureSchedule, setSchedule, useDraft, type Schedule } from '../draft-store'
 import {
@@ -20,7 +21,6 @@ import {
   formatDayShort,
   fromIsoDate,
   minutesLabel,
-  mockToday,
   offsetFor,
   orderedTargets,
   scheduleError,
@@ -29,6 +29,7 @@ import {
   targetTimes,
   TIMEZONES,
   toIsoDate,
+  workspaceTodayDate,
 } from '../model'
 
 const TIME_OPTIONS = Array.from({ length: 96 }, (_, i) => i * 15)
@@ -38,15 +39,18 @@ const TRIGGER = 'h-9 w-full justify-start gap-2 px-2.5 text-body-sm font-normal 
 export function ScheduleStep() {
   const draft = useDraft()
   const { data: accounts } = useSuspenseQuery(accountsQueryOptions)
+  const { data: bestTimes } = useSuspenseQuery(bestTimesQueryOptions)
+  const { workspace } = useSession()
   const targets = orderedTargets(draft, accounts)
-  const schedule: Schedule = draft.schedule ?? defaultSchedule(targets)
+  const schedule: Schedule = draft.schedule ?? defaultSchedule(targets, bestTimes, workspace.timeZone)
+  const { data: occupancy } = useSuspenseQuery(occupancyQueryOptions(schedule.date))
   const [dateOpen, setDateOpen] = useState(false)
 
   // First visit: next best time, staggered by platform (Figma defaults).
-  useEffect(() => ensureSchedule(defaultSchedule(orderedTargets(draft, accounts))), [draft, accounts])
+  useEffect(() => ensureSchedule(defaultSchedule(orderedTargets(draft, accounts), bestTimes, workspace.timeZone)), [draft, accounts, bestTimes, workspace.timeZone])
 
   const times = targetTimes(schedule, targets)
-  const note = spacingNote(schedule, times)
+  const note = spacingNote(schedule, times, occupancy)
   const error = draft.showErrors ? scheduleError(schedule) : null
 
   return (
@@ -77,8 +81,8 @@ export function ScheduleStep() {
                     required
                     selected={fromIsoDate(schedule.date)}
                     defaultMonth={fromIsoDate(schedule.date)}
-                    today={mockToday()}
-                    disabled={{ before: mockToday() }}
+                    today={workspaceTodayDate()}
+                    disabled={{ before: workspaceTodayDate() }}
                     onSelect={(d) => {
                       if (!d) return
                       setSchedule({ date: toIsoDate(d) })
@@ -130,7 +134,7 @@ export function ScheduleStep() {
           <div className="flex flex-wrap items-center gap-2">
             <Zap aria-hidden className="size-3.5 shrink-0 text-primary" />
             <p className="text-caption font-medium text-muted-foreground">Best times from your analytics</p>
-            {BEST_TIMES.map((b) => {
+            {bestTimes.map((b) => {
               const active = schedule.date === b.date && schedule.minutes === b.minutes
               return (
                 <Button

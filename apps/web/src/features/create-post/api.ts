@@ -1,34 +1,35 @@
+import { aspectLabel, formatDuration, mediaCompat } from '@smm/shared'
+import type { ScheduleResult } from '@smm/shared/create-post'
+import type { DriveFile as LibraryFile } from '@smm/shared/library'
+import type { DriveState } from '@smm/shared/drive'
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { mockRequest } from '@/lib/api'
+import { runReconnect } from '@/features/accounts/api'
+import type { SocialAccount as ApiSocialAccount } from '@smm/shared/accounts'
+import { apiRequest, apiUpload, ApiError } from '@/lib/api'
 import type { ConnectionStatus, MediaKind, Platform, ThumbnailTone } from '@/lib/types'
+import type { Draft } from './draft-store'
 
-/* ── Types ─────────────────────────────────────────────────────────── */
+/* ── View models used by the existing Create Post components ───────── */
 
-/** A file in the customer's Google Drive. Relay only keeps the reference. */
 export type DriveFile = {
   id: string
   name: string
   kind: MediaKind
-  /** "MP4", "JPG" */
   format: string
-  /** "0:42" — videos only. */
   duration?: string
   durationSec?: number
   sizeMb: number
-  /** "9:16" */
   aspect: string
-  /** "1080×1920" */
   resolution: string
   tone: ThumbnailTone
-  /** Platforms this file cannot publish to, with the card-level warning shown in the picker. */
+  thumbnailUrl?: string
+  source: 'drive' | 'local'
   unsupported: Platform[]
   warning?: string
 }
 
 export type AccountKind = 'Business' | 'Creator' | 'Channel' | 'Brand channel' | 'Page'
-
-/** A connected social account — every selected account becomes one publishing target. */
 export type SocialAccount = {
   id: string
   platform: Platform
@@ -37,188 +38,291 @@ export type SocialAccount = {
   kind: AccountKind
   initials: string
   status: ConnectionStatus
-  /** IANA zone where most of this account's audience is (for "Audience local time"). */
   audienceTz: string
 }
-
 export type BestTime = { date: string; minutes: number; label: string }
+export type { ScheduleResult }
+export type SavedDraft = Draft
 
-/** One publishing job per target, as returned by the schedule mutation. */
-export type PublishJob = { id: string; accountId: string; platform: Platform; label: string; at: string | null; minutes: number | null }
-
-export type ScheduleResult = {
-  title: string
-  mode: 'now' | 'schedule'
-  jobs: PublishJob[]
+export function toMediaFile(file: LibraryFile): DriveFile {
+  const compat = mediaCompat({ kind: file.kind, durationSec: file.durationSec, width: file.width, height: file.height })
+  return {
+    id: file.id,
+    name: file.name,
+    kind: file.kind,
+    format: file.format,
+    ...(file.durationSec !== undefined ? { duration: formatDuration(file.durationSec), durationSec: file.durationSec } : {}),
+    sizeMb: file.sizeMb,
+    aspect: aspectLabel(file.width, file.height),
+    resolution: `${file.width}×${file.height}`,
+    tone: file.tone,
+    ...(file.thumbnailUrl ? { thumbnailUrl: file.thumbnailUrl } : {}),
+    source: file.source ?? 'drive',
+    unsupported: compat.unsupported,
+    ...(compat.warning ? { warning: compat.warning } : {}),
+  }
 }
 
-/* ── Mock database ─────────────────────────────────────────────────── */
+export const driveStateQueryOptions = queryOptions({
+  queryKey: ['create-post', 'drive-state'],
+  queryFn: () => apiRequest<DriveState>('/api/drive'),
+  staleTime: 60_000,
+})
 
-const DRIVE_FILES: DriveFile[] = [
-  { id: 'f_autumn', name: 'autumn_lookbook_reel_v3.mp4', kind: 'video', format: 'MP4', duration: '0:42', durationSec: 42, sizeMb: 248, aspect: '9:16', resolution: '1080×1920', tone: 'sunset', unsupported: [] },
-  { id: 'f_studio', name: 'studio_tour_60s.mov', kind: 'video', format: 'MP4', duration: '1:00', durationSec: 60, sizeMb: 356, aspect: '9:16', resolution: '1080×1920', tone: 'ocean', unsupported: [] },
-  { id: 'f_fabric', name: 'fabric-care-tips-03.mp4', kind: 'video', format: 'MP4', duration: '0:28', durationSec: 28, sizeMb: 164, aspect: '9:16', resolution: '1080×1920', tone: 'sand', unsupported: [] },
-  { id: 'f_holiday', name: 'holiday_gift_guide_9×16.mp4', kind: 'video', format: 'MP4', duration: '0:35', durationSec: 35, sizeMb: 205, aspect: '9:16', resolution: '1080×1920', tone: 'berry', unsupported: [] },
-  { id: 'f_packaging', name: 'packaging_unboxing.mp4', kind: 'video', format: 'MP4', duration: '0:51', durationSec: 51, sizeMb: 298, aspect: '9:16', resolution: '1080×1920', tone: 'studio', unsupported: [] },
-  {
-    id: 'f_founders',
-    name: 'founders_qa_full.mp4',
-    kind: 'video',
-    format: 'MP4',
-    duration: '12:48',
-    durationSec: 768,
-    sizeMb: 1840,
-    aspect: '16:9',
-    resolution: '1920×1080',
-    tone: 'slate',
-    unsupported: ['tiktok', 'instagram'],
-    warning: 'Too long for TikTok & Reels',
-  },
-  { id: 'f_lena', name: 'lena_morning_routine.mp4', kind: 'video', format: 'MP4', duration: '0:58', durationSec: 58, sizeMb: 341, aspect: '9:16', resolution: '1080×1920', tone: 'forest', unsupported: [] },
-  { id: 'f_store', name: 'store_opening_recap.mp4', kind: 'video', format: 'MP4', duration: '2:14', durationSec: 134, sizeMb: 512, aspect: '9:16', resolution: '1080×1920', tone: 'sunset', unsupported: [] },
-  {
-    id: 'f_seams',
-    name: 'behind_the_seams_ep4.mp4',
-    kind: 'video',
-    format: 'MP4',
-    duration: '8:36',
-    durationSec: 516,
-    sizeMb: 1210,
-    aspect: '16:9',
-    resolution: '1920×1080',
-    tone: 'night',
-    unsupported: ['tiktok', 'instagram'],
-    warning: 'YouTube & Facebook only',
-  },
-  { id: 'f_casting', name: 'model_casting_reel.mp4', kind: 'video', format: 'MP4', duration: '1:24', durationSec: 84, sizeMb: 402, aspect: '9:16', resolution: '1080×1920', tone: 'ocean', unsupported: [] },
-  { id: 'i_cover1', name: 'lookbook_cover_01.jpg', kind: 'image', format: 'JPG', sizeMb: 4.2, aspect: '4:5', resolution: '1080×1350', tone: 'sand', unsupported: ['youtube'] },
-  { id: 'i_cover2', name: 'lookbook_cover_02.jpg', kind: 'image', format: 'JPG', sizeMb: 3.9, aspect: '4:5', resolution: '1080×1350', tone: 'berry', unsupported: ['youtube'] },
-  { id: 'i_detail', name: 'knit_detail_closeup.jpg', kind: 'image', format: 'JPG', sizeMb: 5.1, aspect: '4:5', resolution: '1080×1350', tone: 'studio', unsupported: ['youtube'] },
-  { id: 'i_flatlay', name: 'studio_flatlay.jpg', kind: 'image', format: 'JPG', sizeMb: 4.6, aspect: '1:1', resolution: '1080×1080', tone: 'forest', unsupported: ['youtube'] },
-  { id: 'i_storefront', name: 'store_front_night.jpg', kind: 'image', format: 'JPG', sizeMb: 6.3, aspect: '4:5', resolution: '1080×1350', tone: 'night', unsupported: ['youtube'] },
-  { id: 'i_team', name: 'team_photo_2025.jpg', kind: 'image', format: 'JPG', sizeMb: 7.8, aspect: '16:9', resolution: '1920×1080', tone: 'slate', unsupported: ['youtube'] },
-]
-
-let accountsDb: SocialAccount[] = [
-  { id: 'tt_northwind', platform: 'tiktok', name: 'Northwind Studio', handle: '@northwind.studio', kind: 'Business', initials: 'NS', status: 'connected', audienceTz: 'America/New_York' },
-  { id: 'tt_lena', platform: 'tiktok', name: 'Lena Ortiz', handle: '@lena.makes', kind: 'Creator', initials: 'LO', status: 'connecting', audienceTz: 'America/New_York' },
-  { id: 'ig_northwind', platform: 'instagram', name: 'Northwind Studio', handle: '@northwind.studio', kind: 'Business', initials: 'NS', status: 'connected', audienceTz: 'America/New_York' },
-  { id: 'ig_shop', platform: 'instagram', name: 'Northwind Shop', handle: '@northwind.shop', kind: 'Business', initials: 'SH', status: 'reauth', audienceTz: 'America/New_York' },
-  { id: 'ig_lena', platform: 'instagram', name: 'Lena Ortiz', handle: '@lena.makes', kind: 'Creator', initials: 'LO', status: 'connected', audienceTz: 'America/Chicago' },
-  { id: 'yt_northwind', platform: 'youtube', name: 'Northwind Studio', handle: '@northwindstudio', kind: 'Channel', initials: 'NS', status: 'connected', audienceTz: 'America/Los_Angeles' },
-  { id: 'yt_archive', platform: 'youtube', name: 'Northwind Archive', handle: '@northwind-archive', kind: 'Brand channel', initials: 'NA', status: 'disconnected', audienceTz: 'America/Los_Angeles' },
-  { id: 'fb_northwind', platform: 'facebook', name: 'Northwind Studio', handle: 'Page', kind: 'Page', initials: 'NS', status: 'connected', audienceTz: 'America/New_York' },
-  { id: 'fb_outlet', platform: 'facebook', name: 'Northwind Outlet', handle: 'Page', kind: 'Page', initials: 'NO', status: 'reauth', audienceTz: 'America/New_York' },
-]
-
-/**
- * The Figma flow is set in the week of Thu, Nov 27 2025 (workspace time zone
- * America/New_York). Scheduling validation and the date picker use this
- * mock "now" so the designed dates stay schedulable.
- */
-/** Lookup for media handed over from the Content Library (ids match `features/drive`). */
-export const driveFileById = (id: string) => DRIVE_FILES.find((f) => f.id === id)
-
-export const MOCK_NOW = new Date('2025-11-21T15:00:00Z')
-
-/** "Best times from your analytics" (workspace time zone). */
-export const BEST_TIMES: BestTime[] = [
-  { date: '2025-11-27', minutes: 18 * 60, label: 'Thu 6:00 PM' },
-  { date: '2025-11-28', minutes: 12 * 60 + 30, label: 'Fri 12:30 PM' },
-  { date: '2025-11-29', minutes: 10 * 60, label: 'Sat 10:00 AM' },
-]
-
-/** Posts already on the calendar, by workspace-local date (minutes after midnight). */
-export const EXISTING_POSTS: Record<string, number[]> = {
-  '2025-11-24': [12 * 60],
-  '2025-11-25': [9 * 60, 17 * 60],
-  '2025-11-27': [9 * 60, 12 * 60 + 30],
-  '2025-11-28': [16 * 60 + 30],
-  '2025-12-01': [10 * 60],
-}
-
-let savedDraft: unknown = null
-
-/* ── Queries ───────────────────────────────────────────────────────── */
-
+/** Drive media are references; local uploads live in workspace storage. */
 export const driveFilesQueryOptions = queryOptions({
-  queryKey: ['create-post', 'drive-files', 'content-2025'],
-  queryFn: () => mockRequest(DRIVE_FILES),
+  queryKey: ['create-post', 'drive-files'],
+  queryFn: async () => {
+    const [drive, local] = await Promise.all([
+      apiRequest<DriveState>('/api/drive'),
+      apiRequest<LibraryFile[]>('/api/local-media').catch(() => [] as LibraryFile[]),
+    ])
+    const remote = drive.connected
+      ? await apiRequest<LibraryFile[]>('/api/library/files', { query: { folderId: drive.folderId } })
+      : []
+    return [...local, ...remote].map(toMediaFile)
+  },
   staleTime: 5 * 60_000,
 })
 
 export const accountsQueryOptions = queryOptions({
   queryKey: ['create-post', 'accounts'],
-  queryFn: () => mockRequest(() => accountsDb),
+  queryFn: async () => {
+    const accounts = await apiRequest<ApiSocialAccount[]>('/api/accounts')
+    return accounts.map((account): SocialAccount => ({
+      id: account.id,
+      platform: account.platform,
+      name: account.name,
+      handle: account.platform === 'facebook' ? 'Page' : account.handle,
+      kind: account.accountType,
+      initials: account.initials,
+      status: account.status,
+      audienceTz: account.audienceTz,
+    }))
+  },
 })
 
-/* ── Mutations ─────────────────────────────────────────────────────── */
+export const draftQueryOptions = queryOptions({
+  queryKey: ['create-post', 'draft'],
+  queryFn: () => apiRequest<Draft>('/api/drafts/current'),
+})
 
-/** Reconnect an account that needs reauthorization. Optimistically flips it to connected. */
-export function useReconnectAccount() {
-  const queryClient = useQueryClient()
-  const key = accountsQueryOptions.queryKey
-  return useMutation({
-    mutationFn: (account: SocialAccount) =>
-      mockRequest(() => {
-        accountsDb = accountsDb.map((a) => (a.id === account.id ? { ...a, status: 'connected' as const } : a))
-        return account
-      }, { delay: 700 }),
-    onMutate: async (account) => {
-      await queryClient.cancelQueries({ queryKey: key })
-      const previous = queryClient.getQueryData(key)
-      queryClient.setQueryData(key, (old) => old?.map((a) => (a.id === account.id ? { ...a, status: 'connected' as const } : a)))
-      return { previous }
-    },
-    onError: (_err, _account, ctx) => {
-      if (ctx?.previous) queryClient.setQueryData(key, ctx.previous)
-      toast.error('Couldn’t reconnect', { description: 'Please try again.', duration: Infinity })
-    },
-    onSuccess: (account) => toast.success('Account reconnected', { description: `${account.name} (${account.handle === 'Page' ? 'Facebook Page' : account.handle}) can publish again.` }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+export const bestTimesQueryOptions = queryOptions({
+  queryKey: ['create-post', 'best-times'],
+  queryFn: () => apiRequest<BestTime[]>('/api/analytics/best-times', { query: { limit: 3 } }),
+  staleTime: 5 * 60_000,
+})
+
+export const occupancyQueryOptions = (date: string) => queryOptions({
+  queryKey: ['create-post', 'occupancy', date],
+  queryFn: () => apiRequest<Record<string, number[]>>('/api/calendar/occupancy', { query: { from: date, to: date } }),
+  staleTime: 30_000,
+})
+
+const draftShape = (draft: Draft) => ({
+  mediaIds: draft.mediaIds,
+  targetIds: draft.targetIds,
+  caption: draft.caption,
+  settings: draft.settings,
+  schedule: draft.schedule,
+  visited: draft.visited,
+})
+
+type ProbedMedia = { width?: number; height?: number; durationSec?: number; thumbnail?: Blob }
+
+function probeImage(url: string): Promise<ProbedMedia> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    const timer = window.setTimeout(() => resolve({}), 4000)
+    img.onload = () => {
+      window.clearTimeout(timer)
+      resolve({ width: img.naturalWidth || undefined, height: img.naturalHeight || undefined })
+    }
+    img.onerror = () => {
+      window.clearTimeout(timer)
+      resolve({})
+    }
+    img.src = url
   })
 }
 
-/** Persist the in-progress draft (autosave and the explicit "Save draft" action). */
+function probeVideo(url: string): Promise<ProbedMedia> {
+  return new Promise((resolve) => {
+    const video = document.createElement('video')
+    video.preload = 'metadata'
+    video.muted = true
+    video.playsInline = true
+    let done = false
+    const finish = (res: ProbedMedia) => {
+      if (done) return
+      done = true
+      window.clearTimeout(timer)
+      video.removeAttribute('src')
+      video.load()
+      resolve(res)
+    }
+    const timer = window.setTimeout(() => {
+      finish({
+        width: video.videoWidth || undefined,
+        height: video.videoHeight || undefined,
+        durationSec: Number.isFinite(video.duration) && video.duration > 0 ? Math.round(video.duration) : undefined,
+      })
+    }, 5000)
+    video.onloadedmetadata = () => {
+      const targetTime = Number.isFinite(video.duration) && video.duration > 0 ? Math.min(1, video.duration * 0.25) : 0
+      try {
+        video.currentTime = targetTime
+      } catch {
+        finish({
+          width: video.videoWidth || undefined,
+          height: video.videoHeight || undefined,
+          durationSec: Number.isFinite(video.duration) && video.duration > 0 ? Math.round(video.duration) : undefined,
+        })
+      }
+    }
+    video.onseeked = () => {
+      const w = video.videoWidth
+      const h = video.videoHeight
+      const durationSec = Number.isFinite(video.duration) && video.duration > 0 ? Math.round(video.duration) : undefined
+      if (!w || !h) {
+        finish({ durationSec })
+        return
+      }
+      const scale = Math.min(1, 640 / Math.max(w, h))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(w * scale))
+      canvas.height = Math.max(1, Math.round(h * scale))
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        finish({ width: w, height: h, durationSec })
+        return
+      }
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+      canvas.toBlob(
+        (blob) => finish({ width: w, height: h, durationSec, ...(blob ? { thumbnail: blob } : {}) }),
+        'image/jpeg',
+        0.85,
+      )
+    }
+    video.onerror = () => finish({})
+    video.src = url
+  })
+}
+
+async function probeMediaFile(file: File): Promise<ProbedMedia> {
+  const url = URL.createObjectURL(file)
+  try {
+    if (file.type.startsWith('video/')) return await probeVideo(url)
+    if (file.type.startsWith('image/')) return await probeImage(url)
+    return {}
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+export function useUploadLocalMedia() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (files: File[]): Promise<DriveFile[]> => {
+      const uploaded: DriveFile[] = []
+      for (const file of files) {
+        const meta = await probeMediaFile(file)
+        let dto = await apiUpload<LibraryFile>('/api/local-media', file, {
+          headers: {
+            'Content-Type': file.type || 'application/octet-stream',
+            'X-File-Name': encodeURIComponent(file.name),
+            ...(meta.width ? { 'X-Media-Width': String(meta.width) } : {}),
+            ...(meta.height ? { 'X-Media-Height': String(meta.height) } : {}),
+            ...(meta.durationSec !== undefined ? { 'X-Media-Duration-Sec': String(meta.durationSec) } : {}),
+          },
+        })
+        if (meta.thumbnail) {
+          dto = await apiUpload<LibraryFile>(`/api/local-media/${encodeURIComponent(dto.id)}/thumbnail`, meta.thumbnail, {
+            headers: { 'Content-Type': 'image/jpeg' },
+          }).catch(() => dto)
+        }
+        uploaded.push(toMediaFile(dto))
+      }
+      return uploaded
+    },
+    onSuccess: async (uploaded) => {
+      await queryClient.invalidateQueries({ queryKey: driveFilesQueryOptions.queryKey })
+      const noun = uploaded.length === 1 ? uploaded[0].name : `${uploaded.length} files`
+      toast.success('Uploaded', { description: `${noun} ready to schedule.` })
+    },
+    onError: (err) => {
+      const msg = err instanceof ApiError ? err.message : 'Could not upload file. Please try again.'
+      toast.error('Upload failed', { description: msg, duration: Infinity })
+    },
+  })
+}
+
+export function useDeleteLocalMedia() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => apiRequest<void>(`/api/local-media/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: driveFilesQueryOptions.queryKey }),
+    onError: () => toast.error('Couldn’t remove upload', { description: 'Please try again.' }),
+  })
+}
+
+/** Reconnect an account needing reauthorization; the account API owns OAuth popup handling. */
+export function useReconnectAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ account, popup }: { account: SocialAccount; popup: Window | null }) => runReconnect([account.id], popup),
+    onSuccess: (accounts) => {
+      const account = accounts[0]
+      if (account) toast.success('Account reconnected', { description: `${account.name} (${account.handle === 'Page' ? 'Facebook Page' : account.handle}) can publish again.` })
+    },
+    onError: () => toast.error('Couldn’t reconnect', { description: 'Please try again.', duration: Infinity }),
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['accounts'] }),
+      queryClient.invalidateQueries({ queryKey: accountsQueryOptions.queryKey }),
+      queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+    ]),
+  })
+}
+
+/** Persist the current editing state, excluding the UI-only showErrors/touched flags. */
 export function useSaveDraft() {
+  const queryClient = useQueryClient()
   return useMutation({
     mutationKey: ['create-post', 'save-draft'],
-    mutationFn: ({ draft }: { draft: unknown; manual?: boolean }) =>
-      mockRequest(() => {
-        savedDraft = draft
-        return true
-      }, { delay: 400 }),
-    onSuccess: (_ok, { manual }) => {
+    mutationFn: ({ draft }: { draft: Draft; manual?: boolean }) => apiRequest<{ ok: true; savedAt: string }>('/api/drafts/current', {
+      method: 'PUT', json: { draft: draftShape(draft) },
+    }),
+    onSuccess: (_result, { manual, draft }) => {
+      queryClient.setQueryData(draftQueryOptions.queryKey, { ...draft, showErrors: false, touched: true })
       if (manual) toast.success('Draft saved', { description: 'Pick up where you left off any time from Create post.' })
     },
-    onError: (_err, { manual }) => {
+    onError: (_error, { manual }) => {
       if (manual) toast.error('Couldn’t save draft', { description: 'Please try again.', duration: Infinity })
     },
   })
 }
 
-/** Creates one publishing job per target. */
+/** Create publishing targets on the server and return their ids and actual scheduled instants. */
 export function useSchedulePosts() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (result: ScheduleResult) =>
-      mockRequest(() => {
-        savedDraft = null
-        return { ...result, jobs: result.jobs.map((j, i) => ({ ...j, id: `job_${Date.now().toString(36)}_${i}` })) }
-      }, { delay: 900 }),
+    mutationFn: ({ draft, mode, idempotencyKey }: { draft: Draft; mode: 'now' | 'schedule'; idempotencyKey: string }) =>
+      apiRequest<ScheduleResult>('/api/posts', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        json: { draft: draftShape(draft), mode },
+      }),
     onSuccess: (result) => {
       const n = result.jobs.length
       const noun = `${n} ${n === 1 ? 'post' : 'posts'}`
       if (result.mode === 'now') toast.success(`${noun} publishing`, { description: 'Track each target in Post Monitoring.' })
       else toast.success(`${noun} scheduled`, { description: `${result.title} is on the calendar.` })
-      // Other screens read the same jobs from their own caches.
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['calendar'] })
       void queryClient.invalidateQueries({ queryKey: ['monitoring'] })
+      void queryClient.invalidateQueries({ queryKey: ['session'] })
+      void queryClient.invalidateQueries({ queryKey: ['create-post', 'draft'] })
     },
     onError: () => toast.error('Couldn’t schedule posts', { description: 'Nothing was published. Please try again.', duration: Infinity }),
   })
 }
-
-/** For debugging in the console / future API swap. */
-export const getSavedDraft = () => savedDraft

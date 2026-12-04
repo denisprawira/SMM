@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { PublishStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { ACCOUNTS, focusJobId, scheduledShort, STATUS_LABEL, targetsLabel, useRetryTargets, type JobPost, type JobTarget, type StatusCounts } from '../api'
+import { focusJobId, scheduledShort, STATUS_LABEL, targetsLabel, useRetryTargets, type JobPost, type JobTarget, type StatusCounts } from '../api'
 import { isFromControl, useOpenJob } from '../hooks'
 import { PostMenu } from './job-parts'
 
@@ -67,7 +67,7 @@ function MobileTarget({ target }: { target: JobTarget }) {
     <div className="flex cursor-pointer flex-col gap-1.5 border-t px-3 py-2.5" onClick={(e) => !isFromControl(e.target) && openJob(target.id)}>
       <div className="flex items-center gap-2">
         <PlatformLogo platform={target.platform} size={18} />
-        <span className="min-w-0 flex-1 truncate text-body-sm text-foreground">{ACCOUNTS[target.account].handle}</span>
+        <span className="min-w-0 flex-1 truncate text-body-sm text-foreground">{target.accountHandle}</span>
         <StatusPill status={target.status} />
       </div>
       {target.status === 'failed' && target.error && (

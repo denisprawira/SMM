@@ -36,12 +36,13 @@ type PanelProps<S> = { account: SocialAccount; settings: S; draft: Draft; media:
 function MobileMediaCard({ media, platform }: { media: DriveFile[]; platform: Platform }) {
   const m = media[0]
   if (!m) return null
+  const srcLabel = m.source === 'local' ? 'From device' : 'From Drive'
   return (
     <div className="flex w-full items-center gap-3 rounded-xl border bg-card p-3 md:hidden">
-      <Thumbnail tone={m.tone} ratio={54 / 96} className="h-24 w-[54px] rounded-md" />
+      <Thumbnail tone={m.tone} src={m.thumbnailUrl} ratio={54 / 96} className="h-24 w-[54px] rounded-md" />
       <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
         <p className="truncate text-body-sm font-medium text-foreground">{isCarousel(media) ? `${media.length} images · carousel` : m.name}</p>
-        <p className="truncate text-caption text-tertiary">{isCarousel(media) ? `From Drive · ${m.format}` : `From Drive · ${m.duration} · ${m.aspect}`}</p>
+        <p className="truncate text-caption text-tertiary">{isCarousel(media) ? `${srcLabel} · ${m.format}` : `${srcLabel} · ${m.duration} · ${m.aspect}`}</p>
         <p className="flex items-center gap-1 text-caption font-medium text-success-text">
           <CircleCheck aria-hidden className="size-3 text-success" />
           Fits {PLATFORM_LABEL[platform]}
@@ -302,7 +303,7 @@ export function YouTubePanel({ account, settings, draft, media, images }: PanelP
                     onClick={() => set({ thumbnailId: selected ? null : img.id })}
                     className="relative overflow-hidden rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30"
                   >
-                    <Thumbnail tone={img.tone} ratio={16 / 9} className="h-[54px] w-24 rounded-md" />
+                    <Thumbnail tone={img.tone} src={img.thumbnailUrl} ratio={16 / 9} className="h-[54px] w-24 rounded-md" />
                     {selected && <span aria-hidden className="absolute inset-0 rounded-md border-[2.5px] border-primary" />}
                   </button>
                 )
