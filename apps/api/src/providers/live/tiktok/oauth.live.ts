@@ -18,8 +18,9 @@ type TikTokTokenResponse = {
 }
 
 /**
- * TikTok Login Kit v2 (DESIGN §6.4). Access tokens last 24 h, refresh tokens 365 days. The web flow is a confidential
- * client (client secret), so no PKCE: TikTok only defines PKCE for desktop/mobile apps, with a hex challenge.
+ * TikTok Login Kit v2 (DESIGN §6.4). Access tokens last 24 h, refresh tokens 365 days. PKCE is always sent: an app
+ * registered as Desktop (the only type that accepts a localhost redirect URI) rejects the consent request without it.
+ * TikTok expects the S256 challenge hex-encoded, not base64url as RFC 7636 says.
  */
 export class TikTokOAuthProvider implements OAuthProvider {
   readonly id = 'tiktok' as const
@@ -33,8 +34,13 @@ export class TikTokOAuthProvider implements OAuthProvider {
     return this.deps.cfg.env.TIKTOK_CLIENT_SECRET ?? ''
   }
 
-  authorizeUrl(a: { state: string; redirectUri: string }): string {
+  authorizeUrl(a: { state: string; codeChallenge?: string; redirectUri: string }): string {
     const params = new URLSearchParams({ client_key: this.clientKey, scope: TIKTOK_SCOPES.join(','), response_type: 'code', redirect_uri: a.redirectUri, state: a.state })
+    if (a.codeChallenge) {
+      // Same SHA-256 digest, re-encoded from RFC 7636 base64url to the hex TikTok checks against.
+      params.set('code_challenge', Buffer.from(a.codeChallenge, 'base64url').toString('hex'))
+      params.set('code_challenge_method', 'S256')
+    }
     return `${AUTHORIZE_URL}?${params}`
   }
 
@@ -62,8 +68,8 @@ export class TikTokOAuthProvider implements OAuthProvider {
     }
   }
 
-  async exchange(a: { code: string; redirectUri: string }): Promise<TokenSet & { profiles: ProviderProfile[] }> {
-    const tokens = await this.token({ code: a.code, grant_type: 'authorization_code', redirect_uri: a.redirectUri })
+  async exchange(a: { code: string; codeVerifier?: string; redirectUri: string }): Promise<TokenSet & { profiles: ProviderProfile[] }> {
+    const tokens = await this.token({ code: a.code, grant_type: 'authorization_code', redirect_uri: a.redirectUri, ...(a.codeVerifier ? { code_verifier: a.codeVerifier } : {}) })
     const user = await fetchTikTokUser(tokens.accessToken)
     return { ...tokens, profiles: [tiktokProfileFromUser(user)] }
   }

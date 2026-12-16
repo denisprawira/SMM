@@ -15,6 +15,8 @@ export const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3100),
   PUBLIC_URL: z.url().default('http://localhost:5173'),
   WEB_ORIGIN: z.url().default('http://localhost:5173'),
+  /** Optional public base for media pull URLs (platforms download from it); defaults to PUBLIC_URL. Local dev: a tunnel to the API. */
+  MEDIA_PUBLIC_URL: optional,
   DATABASE_URL: z.string().min(1).default('postgresql://relay:relay@localhost:5432/relay'),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   QUEUE_PREFIX: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('relay'),
@@ -36,6 +38,8 @@ export const EnvSchema = z.object({
   GOOGLE_CLIENT_SECRET: optional,
   TIKTOK_CLIENT_KEY: optional,
   TIKTOK_CLIENT_SECRET: optional,
+  /** true once the TikTok app has passed the Content Posting audit. Until then every post goes out as SELF_ONLY. */
+  TIKTOK_APP_AUDITED: bool,
   META_APP_ID: optional,
   META_APP_SECRET: optional,
   META_GRAPH_VERSION: z.string().default('v27.0'),
@@ -96,9 +100,13 @@ export class AppConfig {
   get sessionTtlMs() {
     return this.env.SESSION_TTL_DAYS * 86_400_000
   }
-  /** `${PUBLIC_URL}/api/…` — OAuth redirect URIs and media pull URLs. */
+  /** `${PUBLIC_URL}/api/…` — OAuth redirect URIs. */
   publicUrl(path: string) {
     return new URL(path, this.env.PUBLIC_URL).toString()
+  }
+  /** Media pull URLs (`/api/media/…`): platforms such as Instagram download from them, so they must be reachable from the internet. */
+  mediaUrl(path: string) {
+    return new URL(path, this.env.MEDIA_PUBLIC_URL ?? this.env.PUBLIC_URL).toString()
   }
 
   private parseKeys(): EncryptionKey[] {

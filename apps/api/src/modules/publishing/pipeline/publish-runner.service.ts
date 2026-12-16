@@ -281,7 +281,7 @@ export class PublishRunner implements OnModuleDestroy {
         if (!m) throw new ProviderError('ERR_FILE_MISSING', false, { file: `#${i + 1}` })
         // Same token format and TTL as the Drive package's media proxy (DESIGN §6.6, REVIEW W3-2: 60 min).
         const token = signMediaToken(this.cfg.mediaProxySecret, { ws: target.workspaceId, fileId: m.driveFileId, targetId: target.id, exp: this.clock.nowMs() + MEDIA_TOKEN_TTL_MS })
-        return this.cfg.publicUrl(`/api/media/${token}`)
+        return this.cfg.mediaUrl(`/api/media/${token}`)
       },
       state,
       saveState: async (patch) => {

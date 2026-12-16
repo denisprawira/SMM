@@ -54,7 +54,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const deps = { cfg: { env: { META_GRAPH_VERSION: 'v24.0' } } } as unknown as ProviderDeps
+const deps = { cfg: { env: { META_GRAPH_VERSION: 'v24.0', TIKTOK_APP_AUDITED: true } } } as unknown as ProviderDeps
 /** Interleave the context's commit/published calls with the HTTP log. */
 function wire(calls: FakeCalls) {
   const push = calls.log.push.bind(calls.log)
@@ -123,6 +123,20 @@ describe('TikTok live publisher', () => {
     const { ctx, calls } = fakePipelineContext({ platform: 'tiktok', media: [fakeMedia({ sizeBytes: 5 })] })
     expect(await fast(new TikTokLivePublisher(deps)).publish(ctx)).toEqual({ externalPostId: 'p2' })
     expect(calls.warnings.map((w) => w.step)).toEqual(['privacy'])
+  })
+
+  it('an unaudited app posts SELF_ONLY even when creator_info allows public', async () => {
+    on('POST', /creator_info/, () => creator())
+    on('POST', /video\/init/, (req) => {
+      expect(JSON.parse(req.text).post_info.privacy_level).toBe('SELF_ONLY')
+      return json({ data: { publish_id: 'p3', upload_url: 'https://upload.tiktok.test/u3' }, error: { code: 'ok' } })
+    })
+    on('PUT', /upload\.tiktok\.test/, () => new Response(null, { status: 201 }))
+    on('POST', /status\/fetch/, () => json({ data: { status: 'PUBLISH_COMPLETE', publicaly_available_post_id: [] }, error: { code: 'ok' } }))
+    const unaudited = { cfg: { env: { TIKTOK_APP_AUDITED: false } } } as unknown as ProviderDeps
+    const { ctx, calls } = fakePipelineContext({ platform: 'tiktok', media: [fakeMedia({ sizeBytes: 5 })] })
+    expect(await fast(new TikTokLivePublisher(unaudited)).publish(ctx)).toEqual({ externalPostId: 'p3' })
+    expect(calls.warnings).toEqual([expect.objectContaining({ step: 'privacy', message: expect.stringContaining('Only me') })])
   })
 
   it('past the commit point only polls the saved publish id (no second init, no upload)', async () => {
