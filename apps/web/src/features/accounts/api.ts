@@ -2,6 +2,8 @@ import { accountLabel, formatMonthDayIn, isPlatform, PLATFORMS, type Platform, t
 import {
   OAUTH_POLL_MS,
   OAUTH_POPUP_MESSAGE_TYPE,
+  type AccountGroup,
+  type AccountGroupBody,
   type AccountType,
   type ConnectAccountResult,
   type OAuthEndReason,
@@ -19,7 +21,7 @@ import { PLATFORM_LABEL } from '@/lib/types'
 
 /** Figma 05 group order (tiktok, instagram, facebook, youtube). */
 export { accountLabel, isPlatform, PLATFORMS }
-export type { AccountType, SocialAccount }
+export type { AccountGroup, AccountType, SocialAccount }
 
 /** `/accounts` — `tab` is the platform filter. */
 export type AccountsSearch = { tab?: Platform }
@@ -30,6 +32,48 @@ export type ConnectSearch = { platform?: Platform }
 export function joinLabels(labels: string[]) {
   if (labels.length <= 1) return labels[0] ?? ''
   return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
+}
+
+/* ── Account groups ────────────────────────────────────────────────── */
+
+/** Cross-platform account sets (Create post one-click select; also the Analytics / Overview account filter). */
+export const accountGroupsQueryOptions = queryOptions({
+  queryKey: ['account-groups'],
+  queryFn: () => apiRequest<AccountGroup[]>('/api/account-groups'),
+})
+
+function useInvalidateGroups() {
+  const queryClient = useQueryClient()
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: accountGroupsQueryOptions.queryKey }),
+      queryClient.invalidateQueries({ queryKey: ['analytics'] }),
+      queryClient.invalidateQueries({ queryKey: ['overview'] }),
+    ])
+}
+
+/** Creates a group, or updates it when `id` is given. */
+export function useSaveAccountGroup() {
+  const invalidate = useInvalidateGroups()
+  return useMutation({
+    mutationFn: ({ id, ...body }: AccountGroupBody & { id?: string }) =>
+      id
+        ? apiRequest<AccountGroup>(`/api/account-groups/${encodeURIComponent(id)}`, { method: 'PUT', json: body })
+        : apiRequest<AccountGroup>('/api/account-groups', { method: 'POST', json: body }),
+    onSuccess: (group, vars) => toast.success(vars.id ? 'Group saved' : 'Group created', { description: group.name }),
+    onError: (err) => toast.error('Couldn’t save the group', { description: isApiError(err) ? err.message : 'Please try again.' }),
+    onSettled: invalidate,
+  })
+}
+
+export function useDeleteAccountGroup() {
+  const invalidate = useInvalidateGroups()
+  return useMutation({
+    mutationFn: (group: AccountGroup) => apiRequest<void>(`/api/account-groups/${encodeURIComponent(group.id)}`, { method: 'DELETE' }),
+    onSuccess: (_r, group) => toast.success('Group deleted', { description: `${group.name} — the accounts stay connected.` }),
+    onError: () => toast.error('Couldn’t delete the group', { description: 'Please try again.' }),
+    onSettled: invalidate,
+  })
 }
 
 /** "Nov 21" — today on the server clock, in the workspace zone (what the server writes after a disconnect). */
