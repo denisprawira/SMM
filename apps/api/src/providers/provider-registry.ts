@@ -2,19 +2,23 @@ import { PLATFORMS, type Platform } from '@smm/shared'
 import { LiveDriveProvider } from './live/google/drive.live.js'
 import { GoogleDriveOAuthProvider } from './live/google/oauth.live.js'
 import { FacebookLivePublisher } from './live/meta/facebook.publisher.live.js'
+import { MetaCommentsProvider } from './live/meta/comments.live.js'
 import { MetaInsightsProvider } from './live/meta/insights.live.js'
 import { InstagramLivePublisher } from './live/meta/instagram.publisher.live.js'
 import { MetaOAuthProvider } from './live/meta/oauth.live.js'
 import { MetaProfileProvider } from './live/meta/profile.live.js'
+import { TikTokCommentsProvider } from './live/tiktok/comments.live.js'
 import { TikTokInsightsProvider } from './live/tiktok/insights.live.js'
 import { TikTokOAuthProvider } from './live/tiktok/oauth.live.js'
 import { TikTokProfileProvider } from './live/tiktok/profile.live.js'
 import { TikTokLivePublisher } from './live/tiktok/publisher.live.js'
+import { YouTubeCommentsProvider } from './live/youtube/comments.live.js'
 import { YouTubeInsightsProvider } from './live/youtube/insights.live.js'
 import { YouTubeOAuthProvider } from './live/youtube/oauth.live.js'
 import { YouTubeProfileProvider } from './live/youtube/profile.live.js'
 import { YouTubeLivePublisher } from './live/youtube/publisher.live.js'
 import type { ProviderBundle, ProviderDeps } from './provider.types.js'
+import { SandboxCommentsProvider } from './sandbox/comments.sandbox.js'
 import { SandboxDriveProvider } from './sandbox/drive.sandbox.js'
 import { SandboxInsightsProvider } from './sandbox/insights.sandbox.js'
 import { SandboxOAuthProvider } from './sandbox/oauth.sandbox.js'
@@ -44,6 +48,7 @@ export function sandboxProviders(deps: ProviderDeps): ProviderBundle {
     },
     profiles: perPlatform((p) => new SandboxProfileProvider(p, deps)),
     insights: perPlatform((p) => new SandboxInsightsProvider(p, deps)),
+    comments: perPlatform((p) => new SandboxCommentsProvider(p, deps)),
   }
 }
 
@@ -74,6 +79,12 @@ export function liveProviders(deps: ProviderDeps): ProviderBundle {
       instagram: new MetaInsightsProvider('instagram', deps),
       facebook: new MetaInsightsProvider('facebook', deps),
       youtube: new YouTubeInsightsProvider('youtube', deps),
+    },
+    comments: {
+      tiktok: new TikTokCommentsProvider(),
+      instagram: new MetaCommentsProvider('instagram', deps),
+      facebook: new MetaCommentsProvider('facebook', deps),
+      youtube: new YouTubeCommentsProvider(deps),
     },
   }
 }

@@ -20,6 +20,7 @@ import { CalendarModule } from './modules/calendar/calendar.module.js'
 import { CreatePostModule } from './modules/create-post/create-post.module.js'
 import { DevModule } from './modules/dev/dev.module.js'
 import { DriveModule } from './modules/drive/drive.module.js'
+import { EngagementModule } from './modules/engagement/engagement.module.js'
 import { MonitoringModule } from './modules/monitoring/monitoring.module.js'
 import { OverviewModule } from './modules/overview/overview.module.js'
 import { PublishingCoreModule } from './modules/publishing/core/publishing-core.module.js'
@@ -59,6 +60,7 @@ const logger = LoggerModule.forRootAsync({
     AccountsModule,
     DriveModule,
     AnalyticsModule,
+    EngagementModule,
     OverviewModule,
     CalendarModule,
     CreatePostModule,

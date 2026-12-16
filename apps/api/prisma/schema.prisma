@@ -131,6 +131,8 @@ model Workspace {
   bestTimes     BestTimeSlot[]
   notifications Notification[]
   localMedia    LocalMedia[]
+  comments      PostComment[]
+  commentSyncStates CommentSyncState[]
   @@map("workspaces")
 }
 
@@ -153,6 +155,7 @@ model User {
   drafts           PostDraft[]
   accountsDisconnected SocialAccount[]      @relation("AccountDisconnectedBy")
   targetEvents     TargetEvent[]
+  commentReplies   PostComment[]            @relation("CommentSentBy")
   @@map("users")
 }
 
@@ -366,6 +369,8 @@ model SocialAccount {
   metrics           MetricDaily[]
   baselines         AccountBaseline[]
   contentTargets    ContentInsightTarget[]
+  comments          PostComment[]
+  commentSyncState  CommentSyncState?
   /// Partial: a removed (soft-deleted) account can be connected again. Use findFirst with deletedAt: null, not findUnique.
   @@unique([workspaceId, platform, externalId], map: "social_accounts_active_external_key", where: raw("\"deletedAt\" IS NULL"))
   @@unique([workspaceId, position])
@@ -589,6 +594,7 @@ model ContentInsight {
   workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   post        Post?      @relation(fields: [postId], references: [id], onDelete: SetNull)
   targets     ContentInsightTarget[]
+  postComments PostComment[]
   @@index([workspaceId, publishedOn])
   @@unique([workspaceId, platform, externalPostId])
   @@map("content_insights")
@@ -649,4 +655,51 @@ model BestTimeSlot {
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   @@id([workspaceId, position])
   @@map("best_time_slots")
+}
+
+/// Comments monitor (Engagement page). One row per platform comment (top-level or reply) on a platform post, i.e. a
+/// (ContentInsight, SocialAccount) pair. TikTok has no rows: its Display API reports only comment counts.
+model PostComment {
+  id              String         @id @default(cuid())
+  workspaceId     String
+  accountId       String
+  contentId       String                           // ContentInsight row of the post
+  platform        Platform
+  externalId      String                           // platform comment id
+  parentId        String?                          // top-level PostComment of a reply
+  authorName      String
+  authorHandle    String?
+  authorAvatarUrl String?
+  authorIsOwner   Boolean        @default(false)   // written by the connected account itself
+  text            String
+  likeCount       Int            @default(0)
+  replyCount      Int            @default(0)
+  publishedAt     DateTime
+  sentById        String?                          // Relay user who sent this reply from Relay
+  updatedAt       DateTime       @updatedAt
+  workspace       Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  account         SocialAccount  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  content         ContentInsight @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  parent          PostComment?   @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies         PostComment[]  @relation("CommentReplies")
+  sentBy          User?          @relation("CommentSentBy", fields: [sentById], references: [id], onDelete: SetNull)
+  @@unique([workspaceId, platform, externalId])
+  @@index([workspaceId, publishedAt])
+  @@index([contentId, accountId, publishedAt])
+  @@index([parentId])
+  @@map("post_comments")
+}
+
+/// Last comments sync per account: `ok`, `needs_reconnect` (the token lacks the comments permission) or `error`.
+model CommentSyncState {
+  accountId   String        @id
+  workspaceId String
+  status      String
+  lastSyncAt  DateTime?                            // last SUCCESSFUL sync
+  message     String?
+  updatedAt   DateTime      @updatedAt
+  account     SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId])
+  @@map("comment_sync_states")
 }
