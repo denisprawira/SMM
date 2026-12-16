@@ -2,8 +2,8 @@ import { canBeFacebookReel, imagePublishIssue, MAX_IMAGES, type FacebookSettings
 import { formatOfMime } from '../../../modules/publishing/pipeline/live-http.js'
 import { CommitLostError, pipelineContext, rangeChunks, readAll, unconfirmedError, type PipelineContext } from '../../../modules/publishing/pipeline/publisher-kit.js'
 import { ProviderError } from '../../provider-errors.js'
-import type { ProviderDeps, PublishContext, PublisherProvider, PublishMedia, PublishResult } from '../../provider.types.js'
-import { GraphClient } from './publisher-graph.live.js'
+import type { AccountCreds, ProviderDeps, PublishContext, PublisherProvider, PublishMedia, PublishResult } from '../../provider.types.js'
+import { GraphClient, graphDelete } from './publisher-graph.live.js'
 
 type FbState =
   | { attempt: number; kind: 'reel'; videoId: string }
@@ -30,6 +30,11 @@ export class FacebookLivePublisher implements PublisherProvider {
   readonly platform = 'facebook' as const
 
   constructor(protected readonly deps: ProviderDeps) {}
+
+  /** `DELETE /{post-id | video-id}` with the Page token (`pages_manage_posts`). */
+  deletePost(account: AccountCreds, externalPostId: string): Promise<void> {
+    return graphDelete(this.deps, account, externalPostId)
+  }
 
   async preflight(raw: PublishContext): Promise<void> {
     const ctx = pipelineContext(raw)

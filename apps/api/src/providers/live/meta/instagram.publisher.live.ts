@@ -2,8 +2,8 @@ import { canBeStory, imagePublishIssue, PLATFORM_LIMITS, type InstagramSettings 
 import { formatOfMime } from '../../../modules/publishing/pipeline/live-http.js'
 import { clip, CommitLostError, coverOffsetMs, pipelineContext, pollUntil, unconfirmedError, type PipelineContext } from '../../../modules/publishing/pipeline/publisher-kit.js'
 import { ProviderError } from '../../provider-errors.js'
-import type { ProviderDeps, PublishContext, PublisherProvider, PublishResult } from '../../provider.types.js'
-import { GraphClient } from './publisher-graph.live.js'
+import type { AccountCreds, ProviderDeps, PublishContext, PublisherProvider, PublishResult } from '../../provider.types.js'
+import { GraphClient, graphDelete } from './publisher-graph.live.js'
 
 type IgState = { attempt: number; containerId: string; uploaded: boolean }
 type ContainerStatus = 'IN_PROGRESS' | 'FINISHED' | 'PUBLISHED' | 'ERROR' | 'EXPIRED' | string
@@ -26,6 +26,11 @@ export class InstagramLivePublisher implements PublisherProvider {
   protected pollTimeoutMs = 10 * 60_000
 
   constructor(protected readonly deps: ProviderDeps) {}
+
+  /** `DELETE /{ig-media-id}` (needs `instagram_manage_contents`). */
+  deletePost(account: AccountCreds, externalPostId: string): Promise<void> {
+    return graphDelete(this.deps, account, externalPostId)
+  }
 
   async preflight(raw: PublishContext): Promise<void> {
     const ctx = pipelineContext(raw)

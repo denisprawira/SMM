@@ -7,6 +7,8 @@ import { facebookProfileFromPage, graphBase, IG_FIELDS, instagramProfileFromUser
 export const META_SCOPES = [
   'instagram_basic',
   'instagram_content_publish',
+  /** Delete Instagram media (IG Media Deleting API). */
+  'instagram_manage_contents',
   'instagram_manage_insights',
   /** Read and reply to comments (Engagement page). */
   'instagram_manage_comments',
