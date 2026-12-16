@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/turbo/schema.json",
+  "tasks": {
+    // No-op (no package has a `transit` script). Typecheck and tests read @smm/shared from source
+    // (the @smm/source condition), so they need no build first, but a change in shared must still
+    // invalidate their cache in the packages that depend on it.
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["transit"]
+    },
+    "lint": {},
+    "test": {
+      "dependsOn": ["transit"]
+    },
+    // Uncached tasks get the whole shell environment, as before Turborepo
+    // (e.g. `PORT=3123 pnpm dev:api`; e2e reads TEST_DATABASE_URL from the shell first).
+    "test:e2e": {
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["*"]
+    },
+    "preview": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["*"]
+    }
+  }
+}

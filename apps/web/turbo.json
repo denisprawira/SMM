@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // Vite bakes VITE_* values from its .env files into the bundle (VITE_* shell vars are hashed by
+    // Turborepo's framework inference).
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", ".env", ".env.*"]
+    }
+  }
+}
