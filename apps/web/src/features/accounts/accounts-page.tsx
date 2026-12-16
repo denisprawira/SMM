@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PLATFORM_LABEL, type Platform } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { accountLabel, accountsQueryOptions, isPlatform, joinLabels, PLATFORMS, useReconnectAccounts, useRefreshAccounts, type SocialAccount } from './api'
+import { AccountGroupsCard } from './components/account-groups'
 import { ConnectLink } from './components/connect-link'
 import { NoAccounts } from './components/no-accounts'
 import { PlatformGroup } from './components/platform-group'
@@ -89,6 +90,7 @@ function AccountsList({ accounts, tab, onTabChange }: { accounts: SocialAccount[
       </div>
       <TabsContent value={value} className="flex flex-col gap-6">
         <ReauthBanner accounts={accounts} />
+        {!tab && <AccountGroupsCard accounts={accounts} />}
         {platforms.map((p) => (
           <PlatformGroup key={p} platform={p} accounts={byPlatform(p)} />
         ))}
