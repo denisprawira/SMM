@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import { canBeShort, defaultSettings, STAGGER_OFFSET, type FacebookSettings, type InstagramSettings, type Platform, type SettingsFor, type TargetSettings, type TikTokPrivacy, type TikTokSettings, type YouTubeSettings, type YouTubeVisibility } from '@smm/shared'
+import { canBeFacebookReel, canBeShort, canBeStory, defaultSettings, STAGGER_OFFSET, type FacebookSettings, type InstagramSettings, type Platform, type SettingsFor, type TargetSettings, type TikTokPrivacy, type TikTokSettings, type YouTubeSettings, type YouTubeVisibility } from '@smm/shared'
 import type { DriveFile, SocialAccount } from './api'
 
-export { canBeShort, defaultSettings, STAGGER_OFFSET }
+export { canBeFacebookReel, canBeShort, canBeStory, defaultSettings, STAGGER_OFFSET }
 export type { FacebookSettings, InstagramSettings, SettingsFor, TargetSettings, TikTokPrivacy, TikTokSettings, YouTubeSettings, YouTubeVisibility }
 
 /* ── Draft shape ───────────────────────────────────────────────────── */
@@ -122,10 +122,11 @@ export function toggleMedia(file: DriveFile, files: DriveFile[]): boolean {
       return !platform || media.every((m) => !m.unsupported.includes(platform))
     })
     const settings = { ...draft.settings }
-    // Shorts need a short vertical video; fall back to a regular upload.
+    // Shorts need a short vertical video, Instagram Stories a video up to 60 s; fall back otherwise.
     for (const id of targetIds) {
       const s = settings[id]
       if (s?.platform === 'youtube' && s.publishAs === 'short' && !canBeShort(media[0])) settings[id] = { ...s, publishAs: 'video' }
+      if (s?.platform === 'instagram' && s.publishAs === 'story' && !canBeStory(media[0])) settings[id] = { ...s, publishAs: 'reel' }
     }
     return { ...draft, mediaIds, targetIds, settings }
   })

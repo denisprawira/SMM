@@ -12,9 +12,11 @@ import { PLATFORM_LABEL, type Platform } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import type { DriveFile, SocialAccount } from '../api'
 import { CaptionField } from '../components/caption-field'
-import { CoverFrames, FieldLabel, FieldStack, HashtagsField, PanelHeader, ResetToShared, SettingsCard, SwitchRow, TagsInput } from '../components/fields'
+import { FieldLabel, FieldStack, HashtagsField, PanelHeader, ResetToShared, SettingsCard, SwitchRow, TagsInput } from '../components/fields'
 import {
+  canBeFacebookReel,
   canBeShort,
+  canBeStory,
   resetToShared,
   setSharedCaption,
   updateSettings,
@@ -26,9 +28,8 @@ import {
   type YouTubeSettings,
   type YouTubeVisibility,
 } from '../draft-store'
-import { ACCOUNT_KIND_LABEL, CAPTION_LIMIT, captionFor, FACEBOOK_HOOK_LENGTH, frameTones, isCarousel, isEdited, targetIssues, targetLabel, TITLE_LIMIT } from '../model'
+import { ACCOUNT_KIND_LABEL, CAPTION_LIMIT, captionFor, FACEBOOK_HOOK_LENGTH, isCarousel, isEdited, targetIssues, targetLabel, TITLE_LIMIT } from '../model'
 
-const SUGGESTED = ['#knitwear', '#ootd', '#capsulewardrobe']
 
 type PanelProps<S> = { account: SocialAccount; settings: S; draft: Draft; media: DriveFile[]; images: DriveFile[] }
 
@@ -66,17 +67,6 @@ function CaptionBlock({ draft, account, onChange, hint }: { draft: Draft; accoun
   )
 }
 
-function CoverBlock({ media, value, onChange, note }: { media: DriveFile[]; value: number; onChange: (i: number) => void; note: string }) {
-  if (isCarousel(media) || !media[0]) return null
-  return (
-    <FieldStack>
-      <p className="text-body-sm font-medium text-foreground">Cover frame</p>
-      <CoverFrames tones={frameTones(media[0].tone)} value={value} onChange={onChange} />
-      <p className="hidden text-caption text-tertiary md:block">{note}</p>
-    </FieldStack>
-  )
-}
-
 const subtitle = (a: SocialAccount) => `${targetLabel(a)} · ${ACCOUNT_KIND_LABEL[a.kind]}`
 
 /* ── TikTok ────────────────────────────────────────────────────────── */
@@ -95,8 +85,7 @@ export function TikTokPanel({ account, settings, draft, media }: PanelProps<TikT
       <PanelHeader logo={<PlatformLogo platform="tiktok" size={28} />} title="TikTok" subtitle={subtitle(account)} action={<ResetToShared disabled={!isEdited(draft, account.id)} onClick={() => resetToShared(account.id)} />} />
       <MobileMediaCard media={media} platform="tiktok" />
       <CaptionBlock draft={draft} account={account} onChange={(caption) => set({ caption })} />
-      <HashtagsField className="hidden md:flex" caption={caption} onChange={(caption) => set({ caption })} suggestions={SUGGESTED} />
-      <CoverBlock media={media} value={settings.coverFrame} onChange={(coverFrame) => set({ coverFrame })} note="TikTok picks a frame from the video — uploading a separate cover image isn’t supported." />
+      <HashtagsField className="hidden md:flex" caption={caption} onChange={(caption) => set({ caption })} />
       <SettingsCard title="TikTok settings">
         <div className="hidden w-full items-center gap-3 md:flex">
           <Label htmlFor={`${account.id}-privacy`} className="text-body-sm font-normal text-muted-foreground">
@@ -138,19 +127,58 @@ export function InstagramPanel({ account, settings, draft, media }: PanelProps<I
   const set = (patch: Partial<Omit<InstagramSettings, 'platform'>>) => updateSettings<'instagram'>(account.id, patch)
   const caption = captionFor(draft, account.id)
   const tags = caption.match(/#/g)?.length ?? 0
+  const video = media.length === 1 && media[0].kind === 'video'
+  const storyOk = canBeStory(media[0])
+  const story = settings.publishAs === 'story' && storyOk
   return (
     <>
       <PanelHeader logo={<PlatformLogo platform="instagram" size={28} />} title="Instagram" subtitle={subtitle(account)} action={<ResetToShared disabled={!isEdited(draft, account.id)} onClick={() => resetToShared(account.id)} />} />
       <MobileMediaCard media={media} platform="instagram" />
-      <CaptionBlock draft={draft} account={account} onChange={(caption) => set({ caption })} hint={tags > 30 ? <p className="text-caption text-danger-text">Instagram allows up to 30 hashtags.</p> : undefined} />
-      <HashtagsField className="hidden md:flex" caption={caption} onChange={(caption) => set({ caption })} suggestions={SUGGESTED} />
-      <CoverBlock media={media} value={settings.coverFrame} onChange={(coverFrame) => set({ coverFrame })} note="Instagram shows this frame as the Reel cover on your profile grid." />
-      <SettingsCard title="Instagram settings">
-        <SwitchRow id={`${account.id}-feed`} label="Also share to Feed" description="Shows the Reel on your profile grid" checked={settings.shareToFeed} onCheckedChange={(shareToFeed) => set({ shareToFeed })} />
-        <SwitchRow id={`${account.id}-comments`} label="Allow comments" checked={settings.allowComments} onCheckedChange={(allowComments) => set({ allowComments })} />
-        <SwitchRow id={`${account.id}-likes`} label="Hide like and view counts" checked={settings.hideLikes} onCheckedChange={(hideLikes) => set({ hideLikes })} />
-      </SettingsCard>
+      {video && (
+        <PublishAsField
+          value={story ? 'story' : settings.shareToFeed ? 'post' : 'reel'}
+          options={storyOk ? IG_FORMATS : IG_FORMATS.slice(0, 2)}
+          onChange={(v) => set(v === 'story' ? { publishAs: 'story' } : { publishAs: 'reel', shareToFeed: v === 'post' })}
+          note={
+            story
+              ? 'Stories disappear after 24 hours. Instagram doesn’t allow a caption or hashtags on Stories posted by apps — put any text in the video itself.'
+              : settings.shareToFeed
+                ? 'Shows on your profile grid and in followers’ feeds (Instagram plays videos as Reels).'
+                : 'Shows only in the Reels tab, not on your profile grid.'
+          }
+        />
+      )}
+      {!story && (
+        <>
+          <CaptionBlock draft={draft} account={account} onChange={(caption) => set({ caption })} hint={tags > 30 ? <p className="text-caption text-danger-text">Instagram allows up to 30 hashtags.</p> : undefined} />
+          <HashtagsField className="hidden md:flex" caption={caption} onChange={(caption) => set({ caption })} />
+          <SettingsCard title="Instagram settings">
+            <SwitchRow id={`${account.id}-comments`} label="Allow comments" checked={settings.allowComments} onCheckedChange={(allowComments) => set({ allowComments })} />
+          </SettingsCard>
+        </>
+      )}
     </>
+  )
+}
+
+const IG_FORMATS = [
+  { value: 'post', label: 'Post' },
+  { value: 'reel', label: 'Reel' },
+  { value: 'story', label: 'Story' },
+] as const
+const FB_FORMATS = [
+  { value: 'reel', label: 'Reel' },
+  { value: 'video', label: 'Video' },
+] as const
+
+/** "Publish as" switch for a single video (Instagram Reel / Story, Facebook Reel / Video). */
+function PublishAsField<T extends string>({ value, options, onChange, note }: { value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void; note?: string }) {
+  return (
+    <FieldStack>
+      <FieldLabel>Publish as</FieldLabel>
+      <SegmentedControl aria-label="Publish as" value={value} options={options} onValueChange={onChange} fill className="sm:w-80" />
+      {note && <p className="text-caption text-tertiary">{note}</p>}
+    </FieldStack>
   )
 }
 
@@ -160,10 +188,14 @@ export function FacebookPanel({ account, settings, draft, media }: PanelProps<Fa
   const set = (patch: Partial<Omit<FacebookSettings, 'platform'>>) => updateSettings<'facebook'>(account.id, patch)
   const caption = captionFor(draft, account.id)
   const long = caption.length > FACEBOOK_HOOK_LENGTH
+  const pageVideo = media[0]?.kind === 'video' && !(canBeFacebookReel(media[0]) && settings.publishAs !== 'video')
   return (
     <>
       <PanelHeader logo={<PlatformLogo platform="facebook" size={28} />} title="Facebook" subtitle={subtitle(account)} action={<ResetToShared disabled={!isEdited(draft, account.id)} onClick={() => resetToShared(account.id)} />} />
       <MobileMediaCard media={media} platform="facebook" />
+      {canBeFacebookReel(media[0]) && (
+        <PublishAsField value={settings.publishAs === 'video' ? 'video' : 'reel'} options={FB_FORMATS} onChange={(publishAs) => set({ publishAs })} />
+      )}
       <CaptionBlock
         draft={draft}
         account={account}
@@ -177,11 +209,13 @@ export function FacebookPanel({ account, settings, draft, media }: PanelProps<Fa
           ) : undefined
         }
       />
-      <HashtagsField className="hidden md:flex" caption={caption} onChange={(caption) => set({ caption })} suggestions={SUGGESTED} />
-      <SettingsCard title="Facebook settings">
-        <SwitchRow id={`${account.id}-comments`} label="Allow comments" checked={settings.allowComments} onCheckedChange={(allowComments) => set({ allowComments })} />
-        <SwitchRow id={`${account.id}-embed`} label="Allow embedding" description="Lets people embed this Reel on other websites" checked={settings.allowEmbedding} onCheckedChange={(allowEmbedding) => set({ allowEmbedding })} />
-      </SettingsCard>
+      <HashtagsField className="hidden md:flex" caption={caption} onChange={(caption) => set({ caption })} />
+      {/* Embedding is a Page-video setting (Reels and photo posts have none). */}
+      {pageVideo && (
+        <SettingsCard title="Facebook settings">
+          <SwitchRow id={`${account.id}-embed`} label="Allow embedding" description="Lets people embed this video on other websites" checked={settings.allowEmbedding} onCheckedChange={(allowEmbedding) => set({ allowEmbedding })} />
+        </SettingsCard>
+      )}
     </>
   )
 }
@@ -194,12 +228,6 @@ const VISIBILITY: { value: YouTubeVisibility; label: string }[] = [
   { value: 'private', label: 'Private' },
 ]
 const CATEGORIES = ['Howto & Style', 'People & Blogs', 'Entertainment', 'Education', 'Film & Animation']
-const PLAYLISTS = [
-  { value: 'none', label: 'No playlist' },
-  { value: 'fall-2025', label: 'Fall 2025' },
-  { value: 'lookbooks', label: 'Lookbooks' },
-  { value: 'behind-the-seams', label: 'Behind the seams' },
-]
 const RADIO = 'size-4 border-strong shadow-none data-[state=checked]:border-[5px] data-[state=checked]:border-primary [&_[data-slot=radio-group-indicator]]:hidden'
 
 function SelectField({ id, label, value, options, onChange }: { id: string; label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
@@ -317,7 +345,6 @@ export function YouTubePanel({ account, settings, draft, media, images }: PanelP
       <div className="flex w-full flex-col gap-3 sm:flex-row">
         <SelectField id="yt-visibility" label="Visibility" value={settings.visibility} options={VISIBILITY} onChange={(v) => set({ visibility: v as YouTubeVisibility })} />
         <SelectField id="yt-category" label="Category" value={settings.category} options={CATEGORIES.map((c) => ({ value: c, label: c }))} onChange={(category) => set({ category })} />
-        <SelectField id="yt-playlist" label="Playlist" value={settings.playlist} options={PLAYLISTS} onChange={(playlist) => set({ playlist })} />
       </div>
 
       <FieldStack>
@@ -369,7 +396,7 @@ export function SharedPanel({ draft, targets }: { draft: Draft; targets: SocialA
         <FieldLabel htmlFor="caption-shared">Caption</FieldLabel>
         <CaptionField id="caption-shared" value={draft.caption} onChange={setSharedCaption} limit={limit} />
       </FieldStack>
-      <HashtagsField caption={draft.caption} onChange={setSharedCaption} suggestions={SUGGESTED} />
+      <HashtagsField caption={draft.caption} onChange={setSharedCaption} />
       <SettingsCard title="Where it’s used">
         {targets.map((t) => {
           const edited = isEdited(draft, t.id)
