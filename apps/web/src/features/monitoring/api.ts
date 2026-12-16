@@ -1,9 +1,12 @@
-import { accountDisplayLabel, type ConnectionStatus } from '@smm/shared'
+import { accountDisplayLabel, addDaysIso, type ConnectionStatus } from '@smm/shared'
 import {
   buildTimeline as buildTimelineIn,
   MONITORING_CSV_FILENAME,
   MONITORING_SEARCH_MAX,
   MONITORING_STATUS_TABS,
+  MonitoringRangeSchema,
+  monthRangeKey,
+  type MonitoringRange,
   publishedLabelAt,
   scheduledLabelAt,
   type FailedCount,
@@ -28,14 +31,30 @@ export { formatClock, STATUS_LABEL } from '@smm/shared/monitoring'
 /** Status tabs, in Figma order. `undefined` = "All targets". */
 export const STATUS_TABS = MONITORING_STATUS_TABS
 
-export const DATE_RANGES = [
-  { value: 'nov-2025', label: 'Nov 1 – Nov 30, 2025' },
-  { value: 'last-7', label: 'Last 7 days' },
-  { value: 'next-7', label: 'Next 7 days' },
-  { value: 'oct-2025', label: 'Oct 1 – Oct 31, 2025' },
-] as const
-export type DateRange = (typeof DATE_RANGES)[number]['value']
-export const DEFAULT_RANGE: DateRange = 'nov-2025'
+export type DateRange = MonitoringRange
+
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** `nov-2025` + "Nov 1 – Nov 30, 2025" for the month containing `date` (`YYYY-MM-DD`). */
+function monthOption(date: string): { value: DateRange; label: string } {
+  const year = Number(date.slice(0, 4))
+  const month = Number(date.slice(5, 7))
+  const mon = MONTH_SHORT[month - 1]
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return { value: monthRangeKey(date), label: `${mon} 1 – ${mon} ${lastDay}, ${year}` }
+}
+
+/**
+ * Figma order: this month, last 7 / next 7 days, last month — relative to the app clock (the sandbox's frozen
+ * "now" gives the mock's Nov / Oct 2025; live mode follows the real date).
+ */
+export function dateRanges(today = appToday()): { value: DateRange; label: string }[] {
+  const lastMonth = addDaysIso(`${today.slice(0, 7)}-01`, -1)
+  return [monthOption(today), { value: 'last-7', label: 'Last 7 days' }, { value: 'next-7', label: 'Next 7 days' }, monthOption(lastMonth)]
+}
+
+/** The current month (`dec-2026`). */
+export const defaultRange = (): DateRange => monthRangeKey(appToday())
 
 export const PLATFORMS = ['tiktok', 'instagram', 'facebook', 'youtube'] as const satisfies readonly Platform[]
 
@@ -59,12 +78,12 @@ const oneOf = <T extends string>(values: readonly T[], v: unknown): T | undefine
 /** `validateSearch` for `/monitoring` — defaults are omitted from the URL. Unknown account ids simply match nothing. */
 export function parseMonitoringSearch(search: Record<string, unknown>): MonitoringSearch {
   const page = Number(search.page)
-  const range = oneOf(DATE_RANGES.map((r) => r.value), search.range)
+  const range = MonitoringRangeSchema.safeParse(search.range).data
   return {
     status: oneOf(STATUS_TABS, search.status),
     platform: oneOf(PLATFORMS, search.platform),
     account: typeof search.account === 'string' && ACCOUNT_ID_RE.test(search.account) ? search.account : undefined,
-    range: range === DEFAULT_RANGE ? undefined : range,
+    range: range === defaultRange() ? undefined : range,
     q: typeof search.q === 'string' && search.q.trim() ? search.q : undefined,
     page: Number.isInteger(page) && page > 1 ? page : undefined,
     grouped: search.grouped === false || search.grouped === 'false' ? false : undefined,
@@ -144,13 +163,13 @@ export const DEFAULT_EXPANDED = ['post_spring', 'post_studio', 'post_seams']
 
 type Filters = Required<Pick<MonitoringSearch, 'range' | 'grouped' | 'page'>> & Omit<MonitoringSearch, 'range' | 'grouped' | 'page'>
 
-const normalize = (s: MonitoringSearch): Filters => ({ ...s, range: s.range ?? DEFAULT_RANGE, grouped: s.grouped ?? true, page: s.page ?? 1 })
+const normalize = (s: MonitoringSearch): Filters => ({ ...s, range: s.range ?? defaultRange(), grouped: s.grouped ?? true, page: s.page ?? 1 })
 
 const filterQuery = (f: MonitoringSearch) => ({
   status: f.status,
   platform: f.platform,
   account: f.account,
-  range: f.range ?? DEFAULT_RANGE,
+  range: f.range ?? defaultRange(),
   q: f.q?.trim().slice(0, MONITORING_SEARCH_MAX) || undefined,
 })
 
