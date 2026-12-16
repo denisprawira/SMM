@@ -15,23 +15,36 @@ infra/        docker init scripts
 
 The backend design (endpoints, data model, work packages) is `apps/api/DESIGN.md`.
 
-## Getting started
+## Run locally
 
-Requires Node ≥ 22.12, pnpm 9 and Docker.
+You need Node 22.12+, pnpm 9 and Docker (running).
+
+First time:
 
 ```bash
 pnpm install
-cp .env.example apps/api/.env      # then set TOKEN_ENCRYPTION_KEY (openssl rand -base64 32) and MEDIA_PROXY_SECRET
-pnpm infra:up                      # postgres:17 on :5432, redis:7.4 on :6379
-pnpm db:deploy                     # apply migrations (pnpm db:migrate when you change the schema)
-pnpm db:seed                       # sandbox dataset at Fri Nov 21 2025, 10:40 AM New York
-pnpm dev                           # api on http://localhost:3100, web on http://localhost:5173 (proxies /api)
+cp .env.example apps/api/.env
+pnpm infra:up      # starts Postgres + Redis in Docker
+pnpm db:deploy     # creates the tables
+pnpm db:seed       # loads demo data
+pnpm dev           # starts API + web
 ```
 
-Sandbox mode (`PROVIDER_MODE=sandbox`, the default) needs no credentials: providers are simulated, the clock is pinned
-to the Figma "now" (`CLOCK_MODE=fixed`), and `AUTH_SANDBOX_AUTOLOGIN=true` signs every browser in as Maya Rahman. With
-autologin off, `/sign-in` offers "Continue as Maya Rahman". `POST /api/dev/clock`, `/api/dev/reseed` and
-`/api/dev/scenario` drive the sandbox.
+Open http://localhost:5173. You're signed in automatically as the demo user.
+
+After that, just run:
+
+```bash
+pnpm infra:up
+pnpm dev
+```
+
+- Web: http://localhost:5173 · API: http://localhost:3100
+- Run only one side: `pnpm dev:web` or `pnpm dev:api`
+- Reset the demo data: `pnpm db:seed`
+- Stop Docker: `pnpm infra:down`
+
+No API keys are needed locally. Social platforms and Google Drive are simulated.
 
 ## Commands
 
@@ -40,10 +53,16 @@ autologin off, `/sign-in` offers "Continue as Maya Rahman". `POST /api/dev/clock
 | Typecheck everything | `pnpm typecheck` (or `pnpm --filter @smm/api typecheck`, `… @smm/shared …`, `… @smm/web …`) |
 | Lint | `pnpm lint` (oxlint) |
 | Unit tests | `pnpm test` (api: `pnpm --filter @smm/api test`; shared: `pnpm --filter @smm/shared test`) |
-| API e2e | `pnpm test:e2e` = `pnpm --filter @smm/api test:e2e` |
+| API e2e | `pnpm test:e2e` (only `@smm/api` has e2e tests) |
 | Seeded API figure check | Start `pnpm dev:api`, then run `pnpm verify:figures` |
 | API only / web only | `pnpm dev:api` / `pnpm dev:web` (`PORT=3123 pnpm dev:api` to use another port) |
 | Reset the dev data | `pnpm db:seed` (truncates and reseeds) |
+
+The root scripts run through [Turborepo](https://turborepo.dev) (`turbo.json`). `build`, `typecheck`, `lint` and
+`test` are cached in `.turbo/`, so a package that hasn't changed (nor has `@smm/shared`, if it depends on it) replays
+its last result instantly. Add `--filter=@smm/api` to run one package (`pnpm typecheck --filter=@smm/api`) or `--force`
+to skip the cache. `dev`, `preview` and `test:e2e` are never cached and see your whole shell environment; the cached
+tasks see only the variables listed in `turbo.json`.
 
 **E2E isolation:** every `test:e2e` run creates its own database `relay_test_<pid>_<random>` (through
 `TEST_DATABASE_URL`'s server), migrates it with `prisma migrate deploy`, uses its own Redis/BullMQ prefix
