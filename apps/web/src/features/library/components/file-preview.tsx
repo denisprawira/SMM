@@ -9,13 +9,14 @@ import { driveFoldersQueryOptions, type DriveFile } from '@/features/drive/api'
 import { aspectLabel, driveFileUrl, fileLocation, formatDuration, formatLongDate, formatSize, platformFit } from '@/features/drive/format'
 import { cn } from '@/lib/utils'
 
-const PLAYER_RATIO = 268 / 220
+/** Drive thumbnails default to ~220px; the preview asks the API for a 1600px rendition so it stays sharp when enlarged. */
+const sharpSrc = (url?: string) => (url?.startsWith('/api/drive/files/') ? `${url}?size=1600` : url)
 
 /**
- * Figma "Video player" (18:1311): the Drive preview streams into a 220px
+ * Figma "Video player" (18:1311): the Drive preview streams into a 220px (`large`: up to 560px)
  * bg/inverse stage, letter/pillar-boxed to the file's aspect ratio.
  */
-function Player({ file }: { file: DriveFile }) {
+function Player({ file, large }: { file: DriveFile; large?: boolean }) {
   const total = file.durationSec ?? 0
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(() => Math.min(12, total))
@@ -35,16 +36,14 @@ function Player({ file }: { file: DriveFile }) {
     return () => window.clearInterval(t)
   }, [playing, total])
 
-  const ratio = file.width / file.height
-  const tall = ratio < PLAYER_RATIO
   return (
-    <div className="relative h-[220px] w-full shrink-0 overflow-hidden rounded-[10px] bg-inverse">
+    <div className={cn('relative w-full shrink-0 overflow-hidden rounded-[10px] bg-inverse', large ? 'h-[min(60vh,560px)]' : 'h-[220px]')}>
+      {/* Letter/pillar-boxed (object-contain) so the whole frame shows at any stage size. */}
       <Thumbnail
         tone={file.tone}
-        src={file.thumbnailUrl}
-        ratio={ratio}
-        className={cn('absolute rounded-none', tall ? 'inset-y-0 left-1/2 h-full w-auto -translate-x-1/2' : 'inset-x-0 top-1/2 h-auto w-full -translate-y-1/2')}
-        style={{ aspectRatio: `${file.width} / ${file.height}` }}
+        src={sharpSrc(file.thumbnailUrl)}
+        ratio={file.width / file.height}
+        className="absolute inset-0 size-full rounded-none bg-transparent [&>img]:object-contain"
       />
       {file.kind === 'video' && (
         <>
@@ -83,13 +82,13 @@ function MetaRow({ label, value }: { label: string; value: string }) {
 const FIT_TONE = { fits: 'text-success-text', neutral: 'text-muted-foreground', issue: 'text-danger-text' } as const
 
 /** Figma "Preview panel" body (18:1306): streamed preview, Drive metadata, platform fit. */
-export function FilePreview({ file, contentFolderId, className }: { file: DriveFile; contentFolderId: string; className?: string }) {
+export function FilePreview({ file, contentFolderId, className, large }: { file: DriveFile; contentFolderId: string; className?: string; large?: boolean }) {
   const ratio = aspectLabel(file.width, file.height)
   // Prefetched by the Library / Browse routes (needed for the "Location" row).
   const folders = useQuery(driveFoldersQueryOptions).data ?? []
   return (
     <div className={cn('flex flex-col gap-3.5', className)}>
-      <Player key={file.id} file={file} />
+      <Player key={file.id} file={file} large={large} />
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="truncate text-body font-medium text-foreground">{file.name}</p>
         <p className="text-caption text-tertiary">Streaming preview from Google Drive</p>

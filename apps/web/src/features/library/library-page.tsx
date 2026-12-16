@@ -443,7 +443,7 @@ function PreviewDialog({ files, contentFolderId, open, onOpenChange }: { files: 
         onOpenChange(next)
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-90">
+      <DialogContent showCloseButton={false} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[760px]">
         <div className="flex items-center gap-1 border-b py-3 pr-3 pl-4">
           <DialogTitle className="text-h3">Preview</DialogTitle>
           <DialogDescription className="ml-1 text-caption text-tertiary">
@@ -462,7 +462,7 @@ function PreviewDialog({ files, contentFolderId, open, onOpenChange }: { files: 
             </Button>
           </DialogClose>
         </div>
-        {file && <FilePreview file={file} contentFolderId={contentFolderId} className="p-4" />}
+        {file && <FilePreview file={file} contentFolderId={contentFolderId} className="p-4" large />}
       </DialogContent>
     </Dialog>
   )
