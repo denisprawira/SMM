@@ -142,7 +142,7 @@ function TargetsList({ draft, targets, activeId }: { draft: Draft; targets: Soci
         <div className="h-3" />
         <div className="flex flex-col gap-1.5 rounded-[10px] bg-subtle p-3 text-caption">
           <p className="font-medium text-muted-foreground">Platforms differ</p>
-          <p className="text-tertiary">Titles exist only on YouTube. Custom thumbnails: YouTube (regular videos). TikTok &amp; Instagram use a cover frame. Caption limits vary.</p>
+          <p className="text-tertiary">Titles exist only on YouTube. Custom thumbnails: YouTube (regular videos). Caption limits vary.</p>
         </div>
       </div>
     </nav>

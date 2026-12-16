@@ -1,4 +1,4 @@
-import { imagePublishIssue, MAX_IMAGES, PLATFORM_LIMITS, type FacebookSettings } from '@smm/shared'
+import { canBeFacebookReel, imagePublishIssue, MAX_IMAGES, type FacebookSettings } from '@smm/shared'
 import { formatOfMime } from '../../../modules/publishing/pipeline/live-http.js'
 import { CommitLostError, pipelineContext, rangeChunks, readAll, unconfirmedError, type PipelineContext } from '../../../modules/publishing/pipeline/publisher-kit.js'
 import { ProviderError } from '../../provider-errors.js'
@@ -49,7 +49,8 @@ export class FacebookLivePublisher implements PublisherProvider {
     if (!m) throw new ProviderError('ERR_FILE_MISSING', false, { file: 'media' })
     if (ctx.committedAt) return this.resume(ctx, g, saved)
     if (m.kind === 'image') return this.publishPhotos(ctx, g)
-    return isReel(m) ? this.publishReel(ctx, g, m, saved) : this.publishVideo(ctx, g, m)
+    const asVideo = (ctx.target.settings as FacebookSettings).publishAs === 'video'
+    return isReel(m) && !asVideo ? this.publishReel(ctx, g, m, saved) : this.publishVideo(ctx, g, m)
   }
 
   /* ── Reels ──────────────────────────────────────────────────────── */
@@ -188,9 +189,8 @@ export class FacebookLivePublisher implements PublisherProvider {
   }
 }
 
-/** Vertical videos up to 90 s go out as Reels; everything else (or unknown dimensions) as a regular Page video. */
-export const isReel = (m: Pick<PublishMedia, 'kind' | 'durationSec' | 'width' | 'height'>) =>
-  m.kind === 'video' && !!m.width && !!m.height && m.height > m.width && (m.durationSec ?? Infinity) <= PLATFORM_LIMITS.facebookReelMaxSec
+/** Vertical videos up to 90 s can go out as Reels (unless `publishAs: 'video'`); everything else (or unknown dimensions) as a regular Page video. */
+export const isReel = (m: Pick<PublishMedia, 'kind' | 'durationSec' | 'width' | 'height'>) => canBeFacebookReel(m)
 
 function pageId(ctx: PipelineContext) {
   const id = ctx.account.externalId || (typeof ctx.account.meta.pageId === 'string' ? ctx.account.meta.pageId : '')

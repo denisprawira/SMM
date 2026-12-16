@@ -11,14 +11,14 @@ const SEED_DRAFT = {
       platform: 'tiktok', caption: '5 knitwear looks for the first cold week 🍂 Which one are you wearing? Shot in our studio with Lena — full lookbook on the site. #fallfashion #lookbook #slowfashion',
       coverFrame: 1, whoCanView: 'everyone', allowComments: true, allowDuet: true, allowStitch: false, brandedContent: false,
     },
-    acc_ig_studio: { platform: 'instagram', caption: null, coverFrame: 1, shareToFeed: true, allowComments: true, hideLikes: false },
+    acc_ig_studio: { platform: 'instagram', caption: null, coverFrame: 1, publishAs: 'reel', shareToFeed: true, allowComments: true, hideLikes: false },
     acc_yt_studio: {
       platform: 'youtube', publishAs: 'short', title: 'Autumn lookbook — 5 knitwear looks for fall',
       description: 'Five knitwear looks for the first cold week, styled by Lena in our studio. Shop the lookbook: northwind.studio/fall\n\n#Shorts #fallfashion',
       thumbnailId: null, visibility: 'public', category: 'Howto & Style', playlist: 'fall-2025', tags: ['knitwear', 'fall fashion', 'lookbook', 'northwind'], madeForKids: false,
     },
     acc_fb_studio: {
-      platform: 'facebook', caption: 'Five knitwear looks for the first cold week, styled by Lena in our studio. Shop the lookbook: northwind.studio/fall #fallfashion',
+      platform: 'facebook', publishAs: 'reel', caption: 'Five knitwear looks for the first cold week, styled by Lena in our studio. Shop the lookbook: northwind.studio/fall #fallfashion',
       allowComments: true, allowEmbedding: true,
     },
   },
