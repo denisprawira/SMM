@@ -571,7 +571,7 @@ export class AnalyticsEngine {
       this.prisma.accountBaseline.findMany({ where: { workspaceId, periodEnd: { lte: last } } }),
       this.prisma.analyticsCalibration.findUnique({ where: { workspaceId } }),
       this.prisma.contentInsight.findMany({
-        where: { workspaceId, publishedOn: { gte: utcDate(analyticsDataStart(dataEnd)), lte: last } },
+        where: { workspaceId, removedAt: null, publishedOn: { gte: utcDate(analyticsDataStart(dataEnd)), lte: last } },
         include: { targets: { select: { position: true, platform: true, accountId: true, weight: true } } },
       }),
       this.prisma.providerSyncState.findMany({ where: { workspaceId } }),

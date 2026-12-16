@@ -1,5 +1,5 @@
 import type { Platform } from '@smm/shared'
-import { contentLookbackStart, count, utcDay, type InsightsDailyRow, type InsightsPostRow, type RichInsightsBatch } from '../../../modules/analytics/insights-batch.js'
+import { contentLookbackStart, count, listingCoveredFrom, utcDay, type InsightsDailyRow, type InsightsPostRow, type RichInsightsBatch } from '../../../modules/analytics/insights-batch.js'
 import { ProviderError } from '../../provider-errors.js'
 import type { AccountCreds, InsightsProvider, ProviderDeps } from '../../provider.types.js'
 import { httpJson } from '../http.js'
@@ -68,6 +68,7 @@ export class YouTubeInsightsProvider implements InsightsProvider {
     const uploads = await this.uploadsPlaylist(account, auth)
     const ids: string[] = []
     let pageToken: string | undefined
+    let complete = false
     for (let page = 0; uploads && page < MAX_UPLOAD_PAGES; page++) {
       const q = new URLSearchParams({ part: 'contentDetails', playlistId: uploads, maxResults: '50', ...(pageToken ? { pageToken } : {}) })
       const res = await httpJson<PlaylistItems>(`${DATA_API}/playlistItems?${q}`, auth)
@@ -80,14 +81,16 @@ export class YouTubeInsightsProvider implements InsightsProvider {
         else ids.push(id)
       }
       pageToken = res.nextPageToken
-      if (older || !pageToken) break
+      complete = older || !pageToken
+      if (complete) break
     }
     const posts: InsightsPostRow[] = []
     for (let i = 0; i < ids.length; i += 50) {
       const q = new URLSearchParams({ part: 'snippet,statistics', id: ids.slice(i, i + 50).join(','), maxResults: '50' })
       posts.push(...youtubePostsFromVideos(account.id, await httpJson<Videos>(`${DATA_API}/videos?${q}`, auth)))
     }
-    return { daily, posts }
+    // A deleted upload is gone from the playlist or from `videos.list`: either way it is not in `posts`.
+    return { daily, posts, coveredFrom: listingCoveredFrom(from, posts, complete) }
   }
 
   /** The uploads playlist saved by the profile sync, else `channels.list part=contentDetails`. */

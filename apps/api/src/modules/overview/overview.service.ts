@@ -137,7 +137,7 @@ export class OverviewService {
   /** Σ of the content insights linked to each post (0 when none). */
   private async viewsByPost(workspaceId: string, postIds: string[]): Promise<Map<string, number>> {
     if (postIds.length === 0) return new Map()
-    const sums = await this.prisma.contentInsight.groupBy({ by: ['postId'], where: { workspaceId, postId: { in: postIds } }, _sum: { views: true } })
+    const sums = await this.prisma.contentInsight.groupBy({ by: ['postId'], where: { workspaceId, postId: { in: postIds }, removedAt: null }, _sum: { views: true } })
     return new Map(sums.flatMap((s) => (s.postId ? [[s.postId, s._sum.views ?? 0] as const] : [])))
   }
 }

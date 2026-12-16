@@ -4,7 +4,8 @@ import { TikTokInsightsProvider } from '../../providers/live/tiktok/insights.liv
 import { YouTubeInsightsProvider } from '../../providers/live/youtube/insights.live.js'
 import { ProviderError } from '../../providers/provider-errors.js'
 import type { AccountCreds, ProviderDeps } from '../../providers/provider.types.js'
-import { contentLookbackStart, dailyFromPosts, mergeDaily, type InsightsPostRow } from './insights-batch.js'
+import { contentLookbackStart, dailyFromPosts, listingCoveredFrom, mergeDaily, type InsightsPostRow } from './insights-batch.js'
+import { isGraphObjectMissing } from '../../providers/live/meta/insights.live.js'
 
 const TODAY = '2025-11-21'
 const deps = { cfg: { env: { META_GRAPH_VERSION: 'v24.0' } }, clock: { today: () => TODAY } } as unknown as ProviderDeps
@@ -56,6 +57,19 @@ describe('insights batch helpers', () => {
   it('contentLookbackStart covers the 90-day window, or more for a backfill', () => {
     expect(contentLookbackStart('2025-11-18', TODAY)).toBe('2025-08-24')
     expect(contentLookbackStart('2025-05-26', TODAY)).toBe('2025-05-26')
+  })
+
+  it('listingCoveredFrom: the whole range when complete, else the day after the oldest row of a capped listing', () => {
+    expect(listingCoveredFrom('2025-08-24', [], true)).toBe('2025-08-24')
+    expect(listingCoveredFrom('2025-08-24', [post('2025-11-20', 1), post('2025-10-02', 2)], false)).toBe('2025-10-03')
+    expect(listingCoveredFrom('2025-08-24', [], false)).toBeUndefined()
+  })
+
+  it('isGraphObjectMissing: only Graph 100/33 (deleted object), not other 100s', () => {
+    const graph = (error: object) => new ProviderError('ERR_PLATFORM_REJECTED', false, {}, 400, JSON.stringify({ error }))
+    expect(isGraphObjectMissing(graph({ message: 'Object with ID x does not exist', code: 100, error_subcode: 33 }))).toBe(true)
+    expect(isGraphObjectMissing(graph({ message: 'metric invalid', code: 100 }))).toBe(false)
+    expect(isGraphObjectMissing(graph({ message: 'expired', code: 190 }))).toBe(false)
   })
 
   it('dailyFromPosts attributes lifetime counts to the publish day and zero-fills the range', () => {
@@ -135,6 +149,7 @@ describe('TikTokInsightsProvider (live)', () => {
     })
     const batch = await new TikTokInsightsProvider('tiktok', deps).sync(creds(), '2025-11-18')
     expect(page).toBe(2)
+    expect(batch.coveredFrom).toBe('2025-08-24')
     expect(batch.posts).toEqual([{ externalPostId: 't1', accountId: 'acc_live', publishedOn: '2025-11-20', title: 'Fabric care', views: 1000, likes: 80, comments: 6, shares: 4, saves: null, reach: null }])
     expect(batch.daily).toHaveLength(90)
     expect(batch.daily.find((d) => d.date === '2025-11-20')).toMatchObject({ views: 1000, engagements: 90, published: 1 })
@@ -156,6 +171,8 @@ describe('MetaInsightsProvider (live)', () => {
     const batch = await new MetaInsightsProvider('instagram', deps).sync(creds({ platform: 'instagram', externalId: 'ig_1' }), '2025-11-18')
     expect(batch.posts).toEqual([{ externalPostId: 'm1', accountId: 'acc_live', publishedOn: '2025-11-19', title: 'Night shoot', views: 700, likes: 50, comments: 3, shares: null, saves: 9, reach: 500 }])
     expect(calls.some((c) => c.url.startsWith('https://graph.facebook.com/v24.0/ig_1/media?'))).toBe(true)
+    // One page, no `paging.next`: the listing is complete, so a stored post missing from it was deleted.
+    expect(batch.coveredFrom).toBe('2025-08-24')
   })
 
   it('Facebook: published posts + post insights; an expired token (190) means reconnect', async () => {
