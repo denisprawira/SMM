@@ -20,7 +20,15 @@ export type InsightsPostRow = InsightsBatch['posts'][number] & {
   title?: string
 }
 
-export type RichInsightsBatch = { daily: InsightsDailyRow[]; posts: InsightsPostRow[] }
+export type RichInsightsBatch = {
+  daily: InsightsDailyRow[]
+  posts: InsightsPostRow[]
+  /**
+   * `posts` holds EVERY post of the account published on or after this day (UTC): a stored post of that range that is
+   * missing was deleted (or hidden) on the platform. Omitted when the listing is not known to be complete.
+   */
+  coveredFrom?: string
+}
 
 /** Merge per-day rows of one account (several API calls may each contribute columns for the same day). */
 export function mergeDaily(rows: InsightsDailyRow[]): InsightsDailyRow[] {
@@ -85,6 +93,18 @@ export function dailyFromPosts(accountId: string, posts: InsightsPostRow[], from
     r.reach = addNullable(r.reach, p.reach)
   }
   return [...rows.values()]
+}
+
+/**
+ * First day a newest-first listing covers completely: `from` when it read past it (or to the end), else the day after
+ * its oldest row (a page cap may have cut that day). Undefined when a capped listing returned no row.
+ */
+export function listingCoveredFrom(from: string, posts: InsightsPostRow[], complete: boolean): string | undefined {
+  if (complete) return from
+  const oldest = posts.reduce<string | undefined>((min, p) => (!min || p.publishedOn < min ? p.publishedOn : min), undefined)
+  if (!oldest) return undefined
+  const next = addDaysIso(oldest, 1)
+  return next > from ? next : from
 }
 
 /** `YYYY-MM-DD` (UTC) of a platform timestamp: ISO string, or epoch seconds (TikTok `create_time`). */
