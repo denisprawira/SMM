@@ -1,5 +1,5 @@
 import { redirect } from '@tanstack/react-router'
-import { zoneLabel } from '@smm/shared'
+import { canBeFacebookReel, canBeStory, zoneLabel } from '@smm/shared'
 import {
   CAPTION_LIMIT,
   FACEBOOK_HOOK_LENGTH,
@@ -120,6 +120,13 @@ export const frameTones = (tone: ThumbnailTone): ThumbnailTone[] => [tone, tone,
 
 export const supportsPlatform = (media: DriveFile[], platform: Platform) => media.every((m) => !m.unsupported.includes(platform))
 
+/** Instagram "Publish as: Story" picked and the video fits (≤ 60 s). */
+const asStory = (media: DriveFile[], s?: TargetSettings) => s?.platform === 'instagram' && s.publishAs === 'story' && canBeStory(media[0])
+/** Instagram "Publish as: Reel" — a Reel kept out of the feed (`shareToFeed: false`); "Post" shares it to the feed too. */
+const reelOnly = (s?: TargetSettings) => s?.platform === 'instagram' && !s.shareToFeed
+/** Facebook Page Reel: a vertical video ≤ 90 s not switched to "Publish as: Video". */
+const asFacebookReel = (media: DriveFile[], s?: TargetSettings) => canBeFacebookReel(media[0]) && !(s?.platform === 'facebook' && s.publishAs === 'video')
+
 /** "Reel", "Short", "Page Reel"… — what each target publishes as. */
 export function formatLabel(platform: Platform, media: DriveFile[], settings?: TargetSettings) {
   const carousel = isCarousel(media)
@@ -127,11 +134,11 @@ export function formatLabel(platform: Platform, media: DriveFile[], settings?: T
     case 'tiktok':
       return carousel ? 'Photo carousel' : 'Video'
     case 'instagram':
-      return carousel ? 'Carousel' : 'Reel'
+      return carousel ? 'Carousel' : asStory(media, settings) ? 'Story' : reelOnly(settings) ? 'Reel' : 'Post'
     case 'youtube':
       return settings?.platform === 'youtube' && settings.publishAs === 'video' ? 'Video' : 'Short'
     case 'facebook':
-      return carousel ? 'Photo post' : 'Page Reel'
+      return carousel ? 'Photo post' : asFacebookReel(media, settings) ? 'Page Reel' : 'Page video'
   }
 }
 
@@ -143,14 +150,14 @@ export function publishesAs(platform: Platform, media: DriveFile[], settings?: T
     case 'tiktok':
       return carousel ? 'Publishes as a photo carousel' : 'Publishes as a TikTok video'
     case 'instagram':
-      return carousel ? 'Publishes as a carousel' : 'Publishes as a Reel'
+      return carousel ? 'Publishes as a carousel' : asStory(media, settings) ? 'Publishes as a Story' : reelOnly(settings) ? 'Publishes as a Reel' : 'Publishes as a post'
     case 'youtube': {
       const m = media[0]
       if (settings?.platform === 'youtube' && settings.publishAs === 'video') return 'Publishes as a video'
       return m?.aspect === '9:16' && (m.durationSec ?? 0) <= 180 ? `${m.duration} vertical → publishes as a Short` : 'Publishes as a video'
     }
     case 'facebook':
-      return carousel ? 'Publishes as a photo post' : 'Publishes as a Page Reel'
+      return carousel ? 'Publishes as a photo post' : asFacebookReel(media, settings) ? 'Publishes as a Page Reel' : 'Publishes as a Page video'
   }
 }
 
