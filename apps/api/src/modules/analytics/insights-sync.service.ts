@@ -138,6 +138,7 @@ export class InsightsSyncService {
   private async store(workspaceId: string, account: Account, batch: RichInsightsBatch) {
     const daily = mergeDaily(batch.daily.filter((d) => d.accountId === account.id))
     const posts = batch.posts.filter((p) => p.accountId === account.id)
+    if (batch.coveredFrom) await this.markRemoved(workspaceId, account, posts.map((p) => p.externalPostId), batch.coveredFrom)
     if (!daily.length && !posts.length) return
 
     if (daily.length) {
@@ -193,6 +194,7 @@ export class InsightsSyncService {
         likes: Math.round(p.likes),
         comments: Math.round(p.comments),
         shares: p.shares === null ? null : Math.round(p.shares),
+        removedAt: null,
       }
       const target = { position: 0, platform: account.platform, accountId: account.id, weight: 1 }
       const existing = await this.prisma.contentInsight.findFirst({ where: { workspaceId, platform: account.platform, externalPostId: p.externalPostId }, select: { id: true } })
@@ -206,5 +208,24 @@ export class InsightsSyncService {
         await this.prisma.contentInsight.create({ data: { workspaceId, platform: account.platform, externalPostId: p.externalPostId, ...values, targets: { create: target } } })
       }
     }
+  }
+
+  /**
+   * Posts of the account the platform no longer lists (deleted, or hidden like an archived Instagram post) leave the
+   * Engagement page, analytics and overview: `removedAt` is set, comments are kept, and a post listed again comes back.
+   */
+  private async markRemoved(workspaceId: string, account: Account, listed: string[], coveredFrom: string) {
+    const { count } = await this.prisma.contentInsight.updateMany({
+      where: {
+        workspaceId,
+        platform: account.platform,
+        removedAt: null,
+        externalPostId: { not: null, notIn: listed },
+        publishedOn: { gte: utcDate(coveredFrom) },
+        targets: { some: { accountId: account.id } },
+      },
+      data: { removedAt: this.clock.now() },
+    })
+    if (count) this.logger.log(`Insights sync: ${count} post(s) of ${account.id} (${account.platform}) no longer on the platform, hidden`)
   }
 }

@@ -1,5 +1,5 @@
 import type { Platform } from '@smm/shared'
-import { contentLookbackStart, count, dailyFromPosts, utcDay, type InsightsPostRow, type RichInsightsBatch } from '../../../modules/analytics/insights-batch.js'
+import { contentLookbackStart, count, dailyFromPosts, listingCoveredFrom, utcDay, type InsightsPostRow, type RichInsightsBatch } from '../../../modules/analytics/insights-batch.js'
 import { ProviderError } from '../../provider-errors.js'
 import type { AccountCreds, InsightsProvider, ProviderDeps } from '../../provider.types.js'
 import { httpJson } from '../http.js'
@@ -21,6 +21,9 @@ type FbPost = {
 
 /** Graph error code from a ProviderError message (`{"error":{"code":190,…}}`). */
 const graphCode = (e: ProviderError) => Number(/"code"\s*:\s*(\d+)/.exec(e.message)?.[1] ?? Number.NaN)
+
+/** Graph 100/33 ("Object with ID … does not exist"): the post or media was deleted. */
+export const isGraphObjectMissing = (e: unknown) => e instanceof ProviderError && e.code === 'ERR_PLATFORM_REJECTED' && graphCode(e) === 100 && /"error_subcode"\s*:\s*33\b/.test(e.message)
 
 /**
  * Graph errors arrive as HTTP 400 with `error.code`: an invalid or expired token (190, 102) or a revoked permission
@@ -67,13 +70,13 @@ export class MetaInsightsProvider implements InsightsProvider {
     const token = await account.accessToken()
     const today = this.deps.clock.today('UTC')
     const from = contentLookbackStart(since, today)
-    const posts = this.platform === 'instagram' ? await this.instagram(account, account.externalId, token, from) : await this.facebook(account, account.externalId, token, from)
+    const { posts, complete } = this.platform === 'instagram' ? await this.instagram(account, account.externalId, token, from) : await this.facebook(account, account.externalId, token, from)
     const inRange = posts.filter((p) => p.publishedOn >= from && p.publishedOn <= today)
-    return { daily: dailyFromPosts(account.id, inRange, from, today), posts: inRange }
+    return { daily: dailyFromPosts(account.id, inRange, from, today), posts: inRange, coveredFrom: listingCoveredFrom(from, inRange, complete) }
   }
 
-  private async instagram(account: AccountCreds, igUserId: string, token: string, from: string): Promise<InsightsPostRow[]> {
-    const media = await this.paged<IgMedia>(`${this.base}/${igUserId}/media?${new URLSearchParams({ fields: 'id,caption,timestamp,like_count,comments_count', limit: '50', access_token: token })}`, (m) => m.timestamp, from)
+  private async instagram(account: AccountCreds, igUserId: string, token: string, from: string): Promise<{ posts: InsightsPostRow[]; complete: boolean }> {
+    const { items: media, complete } = await this.paged<IgMedia>(`${this.base}/${igUserId}/media?${new URLSearchParams({ fields: 'id,caption,timestamp,like_count,comments_count', limit: '50', access_token: token })}`, (m) => m.timestamp, from)
     const out: InsightsPostRow[] = []
     for (const m of media) {
       if (!m.timestamp) continue
@@ -91,12 +94,12 @@ export class MetaInsightsProvider implements InsightsProvider {
         reach: ins.reach ?? null,
       })
     }
-    return out
+    return { posts: out, complete }
   }
 
-  private async facebook(account: AccountCreds, pageId: string, token: string, from: string): Promise<InsightsPostRow[]> {
+  private async facebook(account: AccountCreds, pageId: string, token: string, from: string): Promise<{ posts: InsightsPostRow[]; complete: boolean }> {
     const fields = 'id,message,created_time,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)'
-    const posts = await this.paged<FbPost>(`${this.base}/${pageId}/published_posts?${new URLSearchParams({ fields, limit: '50', since: from, access_token: token })}`, (p) => p.created_time, from)
+    const { items: posts, complete } = await this.paged<FbPost>(`${this.base}/${pageId}/published_posts?${new URLSearchParams({ fields, limit: '50', since: from, access_token: token })}`, (p) => p.created_time, from)
     const out: InsightsPostRow[] = []
     for (const p of posts) {
       if (!p.created_time) continue
@@ -114,11 +117,11 @@ export class MetaInsightsProvider implements InsightsProvider {
         reach: ins.post_total_media_view_unique ?? ins.post_impressions_unique ?? null,
       })
     }
-    return out
+    return { posts: out, complete }
   }
 
-  /** Newest-first pages until an item older than `from` (or the page cap). */
-  private async paged<T>(url: string, at: (item: T) => string | undefined, from: string): Promise<T[]> {
+  /** Newest-first pages until an item older than `from` (or the page cap: then `complete` is false). */
+  private async paged<T>(url: string, at: (item: T) => string | undefined, from: string): Promise<{ items: T[]; complete: boolean }> {
     const items: T[] = []
     let next: string | undefined = url
     for (let page = 0; next && page < MAX_PAGES; page++) {
@@ -128,7 +131,7 @@ export class MetaInsightsProvider implements InsightsProvider {
       const oldest = data.length ? at(data[data.length - 1]!) : undefined
       next = oldest && utcDay(oldest) < from ? undefined : res.paging?.next
     }
-    return items
+    return { items, complete: !next }
   }
 
   /** The first metric set the Graph version accepts; `{}` when none is (the counts from the post fields remain). */
