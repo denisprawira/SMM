@@ -16,9 +16,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PLATFORM_LABEL, type Platform, type PublishStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import {
-  DATE_RANGES,
+  dateRanges,
   DEFAULT_EXPANDED,
-  DEFAULT_RANGE,
+  defaultRange,
   exportJobsCsv,
   jobsQueryOptions,
   monitoringAccountsQueryOptions,
@@ -280,9 +280,9 @@ function Filters({ search, query, onQueryChange, setSearch, layout }: FilterProp
       <FilterSelect<DateRange>
         label="Date range"
         className={full}
-        value={search.range ?? DEFAULT_RANGE}
-        options={DATE_RANGES}
-        onChange={(v) => setSearch({ range: v === DEFAULT_RANGE ? undefined : v })}
+        value={search.range ?? defaultRange()}
+        options={dateRanges()}
+        onChange={(v) => setSearch({ range: v === defaultRange() ? undefined : v })}
       />
       <FilterSelect label="Account" className={full} value={search.account ?? 'all'} options={accountOptions} onChange={(v) => setSearch({ account: v === 'all' ? undefined : (v as AccountId) })} />
     </>
