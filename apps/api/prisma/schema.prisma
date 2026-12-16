@@ -1,0 +1,651 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  // Partial indexes are declared in the schema (not raw SQL) so later `migrate dev` runs never drop them.
+  previewFeatures     = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Platform {
+  tiktok
+  instagram
+  facebook
+  youtube
+}
+enum PublishStatus {
+  draft
+  scheduled
+  processing
+  published
+  failed
+  cancelled
+}
+enum ConnectionStatus {
+  connected
+  reauth
+  disconnected
+  connecting
+}
+enum MediaKind {
+  video
+  image
+}
+enum ThumbnailTone {
+  sunset
+  ocean
+  forest
+  studio
+  night
+  sand
+  berry
+  slate
+}
+enum Role {
+  owner
+  admin
+  editor
+  contributor
+  viewer
+}
+enum OAuthPurpose {
+  signin
+  drive
+  account_connect
+  account_reconnect
+}
+enum SyncState {
+  ok
+  error
+}
+enum PauseReason {
+  drive_disconnected
+  account_disconnected
+}
+enum HealthState {
+  operational
+  degraded
+}
+enum ApprovalStatus {
+  pending
+  approved
+}
+enum TargetEventType {
+  created
+  scheduled
+  queued
+  fetched
+  uploading
+  published
+  rejected
+  retry_requested
+  cancelled
+  restored
+  rescheduled
+  paused
+  resumed
+  deleted
+  undeleted
+  committed                // worker reached the commit point (irreversible provider call next)
+  published_after_cancel   // platform accepted the post although the target had been cancelled (§7.5)
+  warning                  // best-effort post-publish step failed (thumbnail, playlist, comment toggle); target stays published
+}
+
+model Workspace {
+  id                   String    @id
+  name                 String
+  slug                 String    @unique
+  planLabel            String    @default("Pro plan")
+  logo                 Json?                         // DriveImage snapshot { id, name, tone } | null
+  timeZone             String    @default("America/New_York")   // IANA, settings TIME_ZONES values
+  weekStart            String    @default("monday")             // monday | sunday | saturday
+  autoRetry            Boolean   @default(true)
+  stagger              Boolean   @default(true)
+  requireApproval      Boolean   @default(true)
+  slackChannel         String?
+  slackWorkspaceName   String?
+  analyticsRefreshedAt DateTime?
+  sandbox              Json      @default("{}")      // sandbox scenario flags (§6.3); ignored in live mode
+  createdAt            DateTime  @default(now())
+
+  memberships   Membership[]
+  invites       Invite[]
+  sessions      AuthSession[]
+  notificationPrefs NotificationPreference[]
+  drive         DriveConnection?
+  accounts      SocialAccount[]
+  accountGroups AccountGroup[]
+  posts         Post[]
+  targets       PublishTarget[]
+  drafts        PostDraft[]
+  metrics       MetricDaily[]
+  rates         WorkspaceRateDaily[]
+  baselines     AccountBaseline[]
+  calibration   AnalyticsCalibration?
+  contents      ContentInsight[]
+  syncStates    ProviderSyncState[]
+  bestTimes     BestTimeSlot[]
+  notifications Notification[]
+  localMedia    LocalMedia[]
+  @@map("workspaces")
+}
+
+model User {
+  id           String    @id
+  email        String    @unique
+  name         String
+  googleSub    String?   @unique
+  photo        Json?                               // DriveImage snapshot | null
+  timeZone     String    @default("workspace")     // 'workspace' | IANA
+  dateFormat   String    @default("mdy-12")        // mdy-12 | mdy-24 | dmy-24 | iso-24
+  lastActiveAt DateTime?
+  createdAt    DateTime  @default(now())
+
+  memberships      Membership[]
+  sessions         AuthSession[]
+  invitesSent      Invite[]                 @relation("InviteInviter")
+  notificationPrefs NotificationPreference[]
+  postsCreated     Post[]                   @relation("PostCreator")
+  drafts           PostDraft[]
+  accountsDisconnected SocialAccount[]      @relation("AccountDisconnectedBy")
+  targetEvents     TargetEvent[]
+  @@map("users")
+}
+
+model Membership {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  userId           String
+  role             Role
+  accessAll        Boolean   @default(true)
+  accessAccountIds String[]  @default([])          // used when accessAll = false
+  createdAt        DateTime  @default(now())
+  removedAt        DateTime?                       // removed members keep authorship (createdBy) history
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([workspaceId, userId])
+  @@index([workspaceId, removedAt])
+  @@map("memberships")
+}
+
+model Invite {
+  id               String    @id                   // inv_*
+  workspaceId      String
+  email            String                          // lowercased
+  role             Role
+  accessAll        Boolean   @default(true)
+  accessAccountIds String[]  @default([])
+  invitedById      String
+  invitedAt        DateTime  @default(now())
+  lastSentAt       DateTime  @default(now())
+  tokenHash        String    @unique               // sha256 of the join token (never the row id)
+  acceptedAt       DateTime?
+  revokedAt        DateTime?
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy        User      @relation("InviteInviter", fields: [invitedById], references: [id], onDelete: NoAction)
+  @@index([workspaceId])
+  /// One pending invite per email per workspace. Partial: never use findUnique({ workspaceId_email }) — query with findFirst.
+  @@unique([workspaceId, email], map: "invites_pending_email", where: raw("\"acceptedAt\" IS NULL AND \"revokedAt\" IS NULL"))
+  @@map("invites")
+}
+
+model AuthSession {
+  id          String    @id                        // sha256(token) hex
+  userId      String
+  workspaceId String
+  createdAt   DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  expiresAt   DateTime
+  userAgent   String?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model OAuthState {
+  id           String       @id                    // the opaque `state` value
+  purpose      OAuthPurpose
+  platform     Platform?
+  workspaceId  String?
+  userId       String?
+  codeVerifier String?
+  payload      Json         @default("{}")         // { redirect } | { accountIds } | { pendingAccountId } | { popup: true }
+  createdAt    DateTime     @default(now())
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  @@index([expiresAt])
+  @@map("oauth_states")
+}
+
+model NotificationPreference {
+  userId      String
+  workspaceId String
+  eventId     String                               // catalog id (shared/settings.ts NOTIFICATION_CATALOG)
+  inApp       Boolean
+  email       Boolean
+  slack       Boolean
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@id([userId, workspaceId, eventId])
+  @@map("notification_preferences")
+}
+
+model DriveConnection {
+  id                  String    @id @default(cuid())
+  workspaceId         String    @unique
+  connected           Boolean
+  googleEmail         String
+  googleSub           String?
+  scope               String    @default("https://www.googleapis.com/auth/drive.readonly")
+  connectedSince      DateTime
+  disconnectedAt      DateTime?
+  lastSyncedAt        DateTime?
+  syncIntervalMinutes Int       @default(15)
+  contentFolderId     String                       // Drive folder id ('content-2025' in the seed)
+  storageUsageBytes   BigInt    @default(0)
+  storageLimitBytes   BigInt    @default(0)
+  videosBytes         BigInt    @default(0)
+  imagesBytes         BigInt    @default(0)
+  otherBytes          BigInt    @default(0)
+  brandFolderId       String?                      // folder listed by the logo/photo picker ('brand-assets')
+  accessTokenEnc      String?
+  refreshTokenEnc     String?
+  tokenExpiresAt      DateTime?
+  changesPageToken    String?
+  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  folders             DriveFolder[]
+  files               DriveFile[]
+  @@map("drive_connections")
+}
+
+model DriveFolder {
+  pk            String          @id @default(cuid())
+  connectionId  String
+  driveId       String                             // exposed as DriveFolder.id
+  name          String
+  parentDriveId String?
+  items         Int                                // direct children, as reported by the index
+  videos        Int                                // subtree totals, as reported by the index
+  images        Int
+  subfolders    Int
+  position      Int                                // index order among siblings
+  connection    DriveConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  @@unique([connectionId, driveId])
+  @@index([connectionId, parentDriveId])
+  @@map("drive_folders")
+}
+
+model DriveFile {
+  pk             String          @id @default(cuid())
+  connectionId   String
+  driveId        String                            // exposed as DriveFile.id; the post media reference
+  name           String
+  mimeType       String
+  kind           MediaKind
+  tone           ThumbnailTone                     // placeholder palette until thumbnails stream
+  parentDriveId  String
+  durationSec    Int?
+  sizeBytes      BigInt
+  modifiedAt     DateTime                          // UTC midnight of the Drive modified date in the seed
+  modifiedByName String
+  width          Int
+  height         Int
+  format         String                            // MP4 | MOV | JPG | PNG
+  codecs         String?
+  starred        Boolean         @default(false)
+  sharedWithMe   Boolean         @default(false)   // Drive "Shared with me" view
+  thumbnailLink  String?
+  webViewLink    String?
+  trashed        Boolean         @default(false)
+  indexOrder     Int                               // stable tie-break = Drive listing order
+  connection     DriveConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  @@unique([connectionId, driveId])
+  @@index([connectionId, parentDriveId])
+  @@index([connectionId, modifiedAt])
+  @@map("drive_files")
+}
+
+/// Files uploaded directly from a user's device (stored on local disk, streamed via `LocalMediaService`).
+model LocalMedia {
+  id           String        @id                   // loc_*
+  workspaceId  String
+  uploadedById String?
+  name         String
+  mimeType     String
+  kind         MediaKind
+  tone         ThumbnailTone
+  durationSec  Int?
+  sizeBytes    BigInt
+  width        Int
+  height       Int
+  format       String                              // MP4 | MOV | JPG | PNG...
+  storageKey   String                              // relative path under uploads root
+  thumbnailKey String?                             // optional generated JPEG/WebP thumbnail path
+  createdAt    DateTime      @default(now())
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, createdAt])
+  @@map("local_media")
+}
+
+model SocialAccount {
+  id                String           @id           // acc_*
+  workspaceId       String
+  platform          Platform
+  externalId        String?                        // TikTok open_id | IG user id | FB page id | YT channel id (null while pending)
+  name              String
+  handle            String                         // '@handle' or 'facebook.com/<page>'
+  initials          String
+  accountType       String                         // Business | Creator | Page | Channel | Brand channel
+  status            ConnectionStatus
+  reconnecting      Boolean          @default(false)
+  syncing           Boolean          @default(false)
+  audienceCount     Int?
+  audienceTz        String           @default("America/New_York")
+  profileUrl        String?
+  accessTokenEnc    String?
+  refreshTokenEnc   String?
+  tokenExpiresAt    DateTime?
+  scopes            String[]         @default([])
+  providerMeta      Json             @default("{}")  // { igUserId, fbPageId, uploadsPlaylistId, sandbox: {...} }
+  lastSyncedAt      DateTime?
+  disconnectedAt    DateTime?
+  disconnectedById  String?
+  position          Int                            // insertion order (list order inside a platform group); unique per workspace — max+1 races fail with P2002 and retry
+  createdAt         DateTime         @default(now())
+  deletedAt         DateTime?                      // soft delete keeps target history labels
+  workspace         Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  disconnectedBy    User?            @relation("AccountDisconnectedBy", fields: [disconnectedById], references: [id], onDelete: SetNull)
+  targets           PublishTarget[]
+  groupMembers      AccountGroupMember[]
+  metrics           MetricDaily[]
+  baselines         AccountBaseline[]
+  contentTargets    ContentInsightTarget[]
+  /// Partial: a removed (soft-deleted) account can be connected again. Use findFirst with deletedAt: null, not findUnique.
+  @@unique([workspaceId, platform, externalId], map: "social_accounts_active_external_key", where: raw("\"deletedAt\" IS NULL"))
+  @@unique([workspaceId, position])
+  @@index([workspaceId, status])
+  @@map("social_accounts")
+}
+
+/// Analytics / Overview account filter keys ('northwind.studio' spans the TikTok and Instagram accounts).
+model AccountGroup {
+  id          String     @id @default(cuid())
+  workspaceId String
+  key         String                               // URL value, e.g. 'northwind.studio'
+  label       String                               // '@northwind.studio'
+  platforms   Platform[]                           // platforms the group publishes to (may have no data yet)
+  position    Int
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members     AccountGroupMember[]
+  @@unique([workspaceId, key])
+  @@map("account_groups")
+}
+
+model AccountGroupMember {
+  groupId   String
+  accountId String
+  group     AccountGroup  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  account   SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  @@id([groupId, accountId])
+  @@map("account_group_members")
+}
+
+model Post {
+  id             String          @id               // post_*
+  seq            Int             @unique @default(autoincrement())  // Monitoring list order = seq DESC
+  workspaceId    String
+  title          String
+  tone           ThumbnailTone
+  timezone       String                            // IANA zone of the wall-clock schedule
+  sharedCaption  String          @default("")
+  createdById    String
+  createdAt      DateTime        @default(now())
+  approvalStatus ApprovalStatus?
+  idempotencyKey String?                           // client `Idempotency-Key` of POST /api/posts (double-submit guard)
+  deletedAt      DateTime?
+  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy      User            @relation("PostCreator", fields: [createdById], references: [id], onDelete: NoAction)
+  media          PostMedia[]
+  targets        PublishTarget[]
+  contents       ContentInsight[]
+  @@index([workspaceId, deletedAt])
+  @@unique([workspaceId, idempotencyKey])
+  @@map("posts")
+}
+
+/// Drive reference + metadata snapshot taken at schedule time (Monitoring shows the snapshot).
+model PostMedia {
+  postId        String
+  position      Int
+  driveFileId   String                             // Drive id; resolves via DriveFile(connectionId, driveId) when indexed
+  name          String
+  kind          MediaKind
+  durationSec   Int?
+  durationLabel String                             // as displayed ('11:02'); '' for images
+  sizeMb        Float
+  width         Int?
+  height        Int?
+  format        String
+  post          Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  @@id([postId, position])
+  @@map("post_media")
+}
+
+/// Tenancy invariant (enforced by the trigger `publish_targets_same_workspace` in the init migration, which Prisma does
+/// not model): workspaceId = post.workspaceId = account.workspaceId. Always copy workspaceId from the post.
+model PublishTarget {
+  id               String         @id              // job_xxxxxx (= Monitoring job id = Calendar target id)
+  postId           String
+  workspaceId      String
+  accountId        String
+  platform         Platform
+  position         Int
+  status           PublishStatus
+  scheduledAt      DateTime?                       // null = unscheduled draft
+  scheduleVersion  Int            @default(0)      // bumped on every (re)schedule → stale delayed jobs no-op
+  armSeq           Int            @default(0)      // bumped on every arm(); part of the BullMQ job id, so a re-arm is never a duplicate
+  publishedAt      DateTime?
+  progress         Int?                            // 0–100 while processing
+  bytesTransferred BigInt?
+  retried          Boolean        @default(false)
+  attempt          Int            @default(0)
+  cancelledFrom    PublishStatus?
+  error            Json?                           // JobError snapshot (kept after retry/cancel)
+  pausedReason     PauseReason?
+  settings         Json           @default("{}")   // TargetSettings (platform-specific, from the draft)
+  caption          String?                         // resolved caption/description at create time
+  externalPostId   String?
+  externalUrl      String?
+  committedAt      DateTime?                       // set by the worker right before the irreversible provider call; no cancel after it
+  providerState    Json           @default("{}")   // resumable upload URI, IG container id, TikTok publish_id…
+  queueJobId       String?                         // BullMQ job id currently armed
+  updatedAt        DateTime       @updatedAt
+  post             Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  workspace        Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  account          SocialAccount  @relation(fields: [accountId], references: [id], onDelete: NoAction)
+  events           TargetEvent[]
+  @@index([workspaceId, status])
+  @@index([workspaceId, scheduledAt])
+  @@index([postId, position])
+  @@index([accountId, status])
+  /// Due-target scan used by the sweep.
+  @@index([scheduledAt], map: "publish_targets_due", where: raw("status = 'scheduled' AND \"pausedReason\" IS NULL"))
+  @@map("publish_targets")
+}
+
+model TargetEvent {
+  id       String          @id @default(cuid())
+  targetId String
+  type     TargetEventType
+  at       DateTime
+  actorId  String?
+  meta     Json            @default("{}")          // { code, progress, from, to, … }
+  target   PublishTarget   @relation(fields: [targetId], references: [id], onDelete: Cascade)
+  actor    User?           @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  @@index([targetId, at])
+  @@map("target_events")
+}
+
+model PostDraft {
+  userId      String
+  workspaceId String
+  data        Json                                 // create-post Draft (minus showErrors/touched)
+  updatedAt   DateTime  @updatedAt
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@id([userId, workspaceId])
+  @@map("post_drafts")
+}
+
+/// Platform-reported daily metrics per account (synced by insights jobs). Floats: the sandbox splits platform series by audience share.
+model MetricDaily {
+  accountId   String
+  date        DateTime      @db.Date
+  workspaceId String
+  platform    Platform
+  views       Float
+  engagements Float
+  published   Float
+  failed      Float
+  likes       Float?                               // live insights (null in the sandbox seed, which uses baselines)
+  comments    Float?
+  shares      Float?
+  saves       Float?
+  reach       Float?
+  account     SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@id([accountId, date])
+  @@index([workspaceId, date])
+  @@map("metric_daily")
+}
+
+model WorkspaceRateDaily {
+  workspaceId String
+  date        DateTime  @db.Date
+  rate        Float                                // workspace engagement rate %, all platforms
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@id([workspaceId, date])
+  @@map("workspace_rate_daily")
+}
+
+/// Platform-reported totals for the reference period (BASE in the mock), per account.
+model AccountBaseline {
+  accountId   String
+  periodEnd   DateTime      @db.Date
+  workspaceId String
+  platform    Platform
+  periodDays  Int
+  views       Float
+  reach       Float?
+  likes       Float
+  comments    Float
+  shares      Float
+  saves       Float?
+  engRate     Float
+  posts       Float
+  account     SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@id([accountId, periodEnd])
+  @@map("account_baselines")
+}
+
+/// Sandbox-only KPI calibration (DESIGN_KPI in the mock). Absent row = identity calibration.
+model AnalyticsCalibration {
+  workspaceId String    @id
+  views       Float
+  reach       Float
+  likes       Float
+  comments    Float
+  shares      Float
+  engagement  Float                                // Overview 'Total engagement' delta (+8.1)
+  engRatePt   Float
+  engRate     Float
+  prevPosts   Float
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@map("analytics_calibration")
+}
+
+model ContentInsight {
+  id             String     @id @default(cuid())   // c1…c17 in the seed; cuid otherwise
+  workspaceId    String
+  platform       Platform?                         // set for synced platform posts
+  externalPostId String?                           // platform post id (unique per workspace + platform)
+  postId         String?                           // link to a Relay post when published through Relay
+  title       String
+  tone        ThumbnailTone
+  publishedOn DateTime   @db.Date
+  views       Int
+  engRate     Float
+  likes       Int
+  comments    Int
+  shares      Int?
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  post        Post?      @relation(fields: [postId], references: [id], onDelete: SetNull)
+  targets     ContentInsightTarget[]
+  @@index([workspaceId, publishedOn])
+  @@unique([workspaceId, platform, externalPostId])
+  @@map("content_insights")
+}
+
+model ContentInsightTarget {
+  contentId String
+  position  Int
+  platform  Platform
+  accountId String
+  weight    Float
+  content   ContentInsight @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  account   SocialAccount  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  @@id([contentId, position])
+  @@map("content_insight_targets")
+}
+
+model ProviderSyncState {
+  workspaceId String
+  platform    Platform
+  status      SyncState
+  lastSyncAt  DateTime                             // last SUCCESSFUL sync
+  code        Int?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@id([workspaceId, platform])
+  @@map("provider_sync_states")
+}
+
+/// Global platform API health (Settings › Integrations), fed by a status poller (sandbox: seeded).
+/// Notification outbox (publish_failed, account_reauth, drive_issue, …). Delivery (in-app/email/Slack) reads it.
+model Notification {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String?                              // null = every member subscribed to the event
+  eventId     String                               // NOTIFICATION_CATALOG id
+  payload     Json      @default("{}")
+  createdAt   DateTime  @default(now())
+  readAt      DateTime?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, createdAt])
+  @@map("notifications")
+}
+
+model PlatformStatus {
+  platform  Platform    @id
+  health    HealthState
+  label     String
+  updatedAt DateTime    @updatedAt
+  @@map("platform_status")
+}
+
+model BestTimeSlot {
+  workspaceId String
+  position    Int
+  date        DateTime  @db.Date
+  minutes     Int
+  label       String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@id([workspaceId, position])
+  @@map("best_time_slots")
+}
