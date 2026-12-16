@@ -77,6 +77,22 @@ export type AuthorizeUrl = z.infer<typeof AuthorizeUrlSchema>
 export const ReconnectResultSchema = z.object({ accounts: z.array(SocialAccountSchema), authorizeUrls: z.array(AuthorizeUrlSchema) })
 export type ReconnectResult = z.infer<typeof ReconnectResultSchema>
 
+/* ── Account groups ──────────────────────────────────────────────── */
+
+/** A named set of accounts across platforms: one click selects them in Create post; also the Analytics / Overview account filter. */
+export const AccountGroupSchema = z.object({ id: z.string(), name: z.string(), accountIds: z.array(z.string()) })
+export type AccountGroup = z.infer<typeof AccountGroupSchema>
+export const AccountGroupsSchema = z.array(AccountGroupSchema)
+
+/** `POST /api/account-groups`, `PUT /api/account-groups/:id`. */
+export const AccountGroupBodySchema = z
+  .object({
+    name: z.string().trim().min(1, 'Name the group.').max(40, 'Use 40 characters or fewer.'),
+    accountIds: z.array(z.string().min(1).max(64)).min(1, 'Pick at least one account.').max(100),
+  })
+  .strict()
+export type AccountGroupBody = z.infer<typeof AccountGroupBodySchema>
+
 /** `window.opener.postMessage` payload of the OAuth popup callback page (`/api/oauth/:platform/callback`). */
 export const OAuthPopupMessageSchema = z.object({
   type: z.literal('relay:oauth'),
