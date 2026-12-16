@@ -125,13 +125,13 @@ export class DriveService {
   }
 
   /** Same-origin authenticated thumbnail stream for a file in this workspace's indexed Drive. */
-  async thumbnail(ctx: Pick<RequestContext, 'workspaceId'>, fileId: string) {
+  async thumbnail(ctx: Pick<RequestContext, 'workspaceId'>, fileId: string, size?: number) {
     const conn = await this.requireConnected(ctx.workspaceId)
     const row = await this.prisma.driveFile.findUnique({ where: { connectionId_driveId: { connectionId: conn.id, driveId: fileId } } })
     if (!row || row.trashed) throw notFound('That file is no longer in Google Drive.')
     if (!this.drive.openThumbnail) throw notFound('This Drive provider does not supply thumbnails.')
     try {
-      const result = await this.drive.openThumbnail(this.index.creds(conn), fileId)
+      const result = await this.drive.openThumbnail(this.index.creds(conn), fileId, size)
       if (!result) throw notFound('This file has no Drive thumbnail.')
       return result
     } catch (e) {
