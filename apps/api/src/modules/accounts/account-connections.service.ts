@@ -340,7 +340,10 @@ export class AccountConnectionsService {
       return { ok: false, reason: 'cancelled' }
     }
     const candidates = result.profiles.filter((p) => (p.meta?.platform ?? platform) === platform)
-    if (candidates.length === 0) return this.fail(state, 'failed')
+    if (candidates.length === 0) {
+      this.logger.warn(`OAuth connect for ${platform}: login worked but no ${platform} account was returned (${result.profiles.length} other profile(s) found)`)
+      return this.fail(state, 'failed')
+    }
     const active = await this.prisma.socialAccount.findMany({
       where: { workspaceId, platform, deletedAt: null, id: { not: pendingId }, externalId: { in: candidates.map((c) => c.externalId) } },
       select: { externalId: true },
