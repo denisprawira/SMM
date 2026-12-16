@@ -53,7 +53,7 @@ export class TikTokLivePublisher implements PublisherProvider {
     const max = creator.max_video_post_duration_sec
     const long = ctx.media.find((m) => m.kind === 'video' && max && (m.durationSec ?? 0) > max)
     if (long && max) throw new ProviderError('ERR_DURATION_LIMIT', false, { duration: formatDuration(long.durationSec ?? 0), limitMin: Math.round(max / 60) })
-    pickPrivacy((ctx.target.settings as TikTokSettings).whoCanView, creator.privacy_level_options ?? [])
+    pickPrivacy((ctx.target.settings as TikTokSettings).whoCanView, this.privacyOptions(creator))
   }
 
   async publish(raw: PublishContext): Promise<PublishResult> {
@@ -65,8 +65,15 @@ export class TikTokLivePublisher implements PublisherProvider {
     }
     const settings = ctx.target.settings as TikTokSettings
     const creator = await this.creatorInfo(ctx)
-    const privacy = pickPrivacy(settings.whoCanView, creator.privacy_level_options ?? [])
-    if (privacy.narrowed) await ctx.warn('privacy', `TikTok only allows ${privacy.level} for this account/app; the post was published with that setting`)
+    const privacy = pickPrivacy(settings.whoCanView, this.privacyOptions(creator))
+    if (privacy.narrowed) {
+      await ctx.warn(
+        'privacy',
+        this.deps.cfg.env.TIKTOK_APP_AUDITED
+          ? `TikTok only allows ${privacy.level} for this account; the post was published with that setting`
+          : 'Posted as “Only me”: the TikTok app hasn’t passed TikTok’s audit yet, so TikTok only accepts private posts',
+      )
+    }
     const postInfo = {
       privacy_level: privacy.level,
       disable_comment: !settings.allowComments || !!creator.comment_disabled,
@@ -156,6 +163,15 @@ export class TikTokLivePublisher implements PublisherProvider {
 
   /* ── HTTP ───────────────────────────────────────────────────────── */
 
+  /**
+   * The privacy levels this post may use. `creator_info` lists every level a public account has, even for an unaudited
+   * app, and TikTok then rejects anything but `SELF_ONLY` (`unaudited_client_can_only_post_to_private_accounts`), so
+   * until `TIKTOK_APP_AUDITED` is set only `SELF_ONLY` is offered.
+   */
+  private privacyOptions(creator: CreatorInfo): string[] {
+    return this.deps.cfg.env.TIKTOK_APP_AUDITED ? (creator.privacy_level_options ?? []) : ['SELF_ONLY']
+  }
+
   private creatorInfo(ctx: PipelineContext) {
     return this.call<CreatorInfo>(ctx, '/v2/post/publish/creator_info/query/', {})
   }
@@ -220,7 +236,8 @@ export function tiktokApiError(status: number, code: string, message: string, ct
     case 'reached_active_user_cap':
       return new ProviderError('ERR_PLATFORM_REJECTED', false, { reason: 'TikTok’s posting limit for this account is reached' }, status, message)
     case 'unaudited_client_can_only_post_to_private_accounts':
-      return new ProviderError('ERR_PLATFORM_REJECTED', false, { reason: 'the app hasn’t passed TikTok’s audit yet, so it can only post privately' }, status, message)
+      // An unaudited app may only post SELF_ONLY *and* only to an account that is itself private.
+      return new ProviderError('ERR_PLATFORM_REJECTED', false, { reason: `the app hasn’t passed TikTok’s audit yet, so it can only post to a private account. Set ${ctx.account.name} to Private in the TikTok app (Settings and privacy → Privacy → Private account), then retry` }, status, message)
     case 'url_ownership_unverified':
       return new ProviderError('ERR_PLATFORM_REJECTED', false, { reason: 'the media URL domain is not verified in the TikTok app' }, status, message)
     case 'internal_error':

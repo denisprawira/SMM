@@ -56,9 +56,9 @@ export class MediaTokenService {
     return signMediaToken(this.cfg.mediaProxySecret, { ws: a.workspaceId, fileId: a.fileId, targetId: a.targetId, exp: this.clock.nowMs() + ttlMs })
   }
 
-  /** `${PUBLIC_URL}/api/media/<token>` */
+  /** `${MEDIA_PUBLIC_URL ?? PUBLIC_URL}/api/media/<token>` */
   url(a: { workspaceId: string; fileId: string; targetId: string }, ttlMs = MEDIA_TOKEN_TTL_MS): string {
-    return this.cfg.publicUrl(`/api/media/${this.mint(a, ttlMs)}`)
+    return this.cfg.mediaUrl(`/api/media/${this.mint(a, ttlMs)}`)
   }
 
   verify(token: string): MediaTokenPayload | null {
