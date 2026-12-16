@@ -168,11 +168,12 @@ export class LiveDriveProvider implements DriveProvider {
     return { stream: Readable.fromWeb(res.body as unknown as WebReadableStream<Uint8Array>), sizeBytes: Number(meta.sizeBytes ?? 0n), mimeType: meta.mimeType }
   }
 
-  async openThumbnail(c: DriveCreds, fileId: string) {
+  async openThumbnail(c: DriveCreds, fileId: string, size?: number) {
     const meta = await this.get(c, fileId)
     if (!meta) return null
     if (meta.thumbnailLink) {
-      const thumbnailUrl = new URL(meta.thumbnailLink)
+      // Drive thumbnail links end in `=s220`; another `=s<px>` returns a sharper rendition of the same image.
+      const thumbnailUrl = new URL(size ? meta.thumbnailLink.replace(/=s\d+$/, `=s${size}`) : meta.thumbnailLink)
       if (thumbnailUrl.protocol !== 'https:' || !(thumbnailUrl.hostname === 'drive.google.com' || thumbnailUrl.hostname.endsWith('.googleusercontent.com'))) {
         throw new ProviderError('ERR_PROVIDER_UNAVAILABLE', false, {}, undefined, 'Google Drive returned an unexpected thumbnail URL')
       }
