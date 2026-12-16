@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { PlatformSchema } from './primitives.ts'
 import { CalendarPostSchema } from './publishing.ts'
 
 const MonthKeySchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Expected YYYY-MM')
@@ -21,6 +22,19 @@ export const RetryPostQuerySchema = z.object({
   wait: z.enum(['true', 'false']).optional().transform((value) => value === 'true'),
 }).strict()
 export type RetryPostQuery = z.infer<typeof RetryPostQuerySchema>
+
+/** `POST /api/posts/:id/delete-everywhere` — deletes the live copies on each platform, then the post (if none failed). */
+export const DeleteEverywhereResultSchema = z.object({
+  /** The post was removed from Relay too (no platform failed). */
+  deleted: z.boolean(),
+  post: CalendarPostSchema,
+  /** Deleted on these platforms (or already gone). */
+  removed: z.array(PlatformSchema),
+  /** No delete API (TikTok): delete it in the app by hand. */
+  manual: z.array(PlatformSchema),
+  failed: z.array(z.object({ platform: PlatformSchema, message: z.string() })),
+})
+export type DeleteEverywhereResult = z.infer<typeof DeleteEverywhereResultSchema>
 
 export { CalendarPostSchema, CalendarStatusSchema } from './publishing.ts'
 export type { CalendarPost, CalendarTarget, CalendarStatus } from './publishing.ts'

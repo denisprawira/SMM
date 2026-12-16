@@ -11,7 +11,7 @@ import {
   type PipelineContext,
 } from '../../../modules/publishing/pipeline/publisher-kit.js'
 import { ProviderError } from '../../provider-errors.js'
-import type { ProviderDeps, PublishContext, PublisherProvider, PublishResult } from '../../provider.types.js'
+import type { AccountCreds, ProviderDeps, PublishContext, PublisherProvider, PublishResult } from '../../provider.types.js'
 
 const API = 'https://www.googleapis.com'
 const UPLOAD_URL = `${API}/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status`
@@ -42,6 +42,14 @@ export class YouTubeLivePublisher implements PublisherProvider {
   protected chunkSize = 16 * 1024 * 1024
 
   constructor(protected readonly deps: ProviderDeps) {}
+
+  /** `videos.delete` (`youtube.force-ssl`); a video that is already gone (404) counts as deleted. */
+  async deletePost(account: AccountCreds, videoId: string): Promise<void> {
+    const token = await account.accessToken()
+    const res = await send(`${API}/youtube/v3/videos?${new URLSearchParams({ id: videoId })}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) })
+    if (res.ok || res.status === 404) return
+    throw await youtubeError(res, { account })
+  }
 
   async preflight(raw: PublishContext): Promise<void> {
     const ctx = pipelineContext(raw)
@@ -226,7 +234,7 @@ function clipTags(tags: string[]): string[] {
 }
 
 /** YouTube `{ error: { code, message, errors: [{ reason }] } }` → ProviderError. */
-export async function youtubeError(res: Response, ctx: Pick<PipelineContext, 'account'>): Promise<ProviderError> {
+export async function youtubeError(res: Response, ctx: { account: { name: string } }): Promise<ProviderError> {
   const { text, json } = await readBody(res)
   const err = (json as { error?: { message?: string; errors?: { reason?: string }[] } } | null)?.error
   const reasons = (err?.errors ?? []).map((e) => e.reason ?? '')

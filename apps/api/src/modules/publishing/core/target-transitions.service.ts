@@ -26,7 +26,7 @@ const postNotFound = (id: string) => notFound(`No post with id “${id}”.`)
 const accessDenied = () => AppError.of('ACCOUNT_ACCESS_DENIED', 'You don’t have access to one of this post’s accounts.')
 
 /** Post-level actions need access to every target's account (Settings › Team "access"). */
-function assertPostAccess(ctx: Actor, post: { targets: { accountId: string }[] }) {
+export function assertPostAccess(ctx: Actor, post: { targets: { accountId: string }[] }) {
   if (post.targets.some((t) => !canAccessAccount(ctx, t.accountId))) throw accessDenied()
 }
 
