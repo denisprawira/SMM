@@ -95,6 +95,8 @@ export const TIME_ZONE_CATALOG = [
   { iana: 'Europe/London', short: 'GMT', utc: 'UTC+0' },
   { iana: 'Europe/Berlin', short: 'CET', utc: 'UTC+1' },
   { iana: 'Asia/Jakarta', short: 'WIB', utc: 'UTC+7' },
+  { iana: 'Asia/Makassar', short: 'WITA', utc: 'UTC+8' },
+  { iana: 'Asia/Jayapura', short: 'WIT', utc: 'UTC+9' },
   { iana: 'Asia/Singapore', short: 'SGT', utc: 'UTC+8' },
   { iana: 'Australia/Sydney', short: 'AEDT', utc: 'UTC+11' },
   { iana: 'UTC', short: 'UTC', utc: 'UTC+0' },
