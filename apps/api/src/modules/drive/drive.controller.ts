@@ -23,6 +23,7 @@ import {
   type DriveSyncResult,
 } from '@smm/shared/drive'
 import type { Request, Response } from 'express'
+import { z } from 'zod'
 import { Public } from '../../common/public.decorator.js'
 import { Ctx, type RequestContext } from '../../common/request-context.js'
 import { ResponseSchema } from '../../common/response-schema.js'
@@ -31,6 +32,9 @@ import { SandboxLatency } from '../../common/sandbox-latency.interceptor.js'
 import { IdParam, ZBody, ZQuery } from '../../common/zod.decorators.js'
 import { DriveConnectService } from './drive-connect.service.js'
 import { DriveService } from './drive.service.js'
+
+/** `?size=` — longest side of the thumbnail in px (the preview asks for a sharp 1600; grid tiles use Drive's default). */
+const ThumbnailQuerySchema = z.object({ size: z.coerce.number().int().min(64).max(2048).optional() })
 
 /** Drive endpoints #14–#23 (DESIGN §5.2). Reads: viewer. Sync: editor. Connect / disconnect / folder: admin. */
 @Controller('drive')
@@ -73,8 +77,8 @@ export class DriveController {
 
   /** Authenticated thumbnail bytes from the connected Drive. */
   @Get('files/:id/thumbnail')
-  async thumbnail(@Ctx() ctx: RequestContext, @IdParam() id: string, @Res() res: Response) {
-    const image = await this.drive.thumbnail(ctx, id)
+  async thumbnail(@Ctx() ctx: RequestContext, @IdParam() id: string, @ZQuery(ThumbnailQuerySchema) q: { size?: number }, @Res() res: Response) {
+    const image = await this.drive.thumbnail(ctx, id, q.size)
     res.set({ 'Content-Type': image.mimeType, 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' })
     await pipeline(image.stream, res)
   }

@@ -72,8 +72,8 @@ export interface DriveProvider {
   startPageToken(c: DriveCreds): Promise<string>
   get(c: DriveCreds, fileId: string): Promise<DriveItem | null>
   open(c: DriveCreds, fileId: string, range?: { start: number; end?: number }): Promise<{ stream: Readable; sizeBytes: number; mimeType: string }>
-  /** Authenticated thumbnail stream, or null when Drive has no thumbnail for the file. */
-  openThumbnail?(c: DriveCreds, fileId: string): Promise<{ stream: Readable; mimeType: string } | null>
+  /** Authenticated thumbnail stream (`size` = longest side in px, Drive's default ~220 when omitted), or null when Drive has none. */
+  openThumbnail?(c: DriveCreds, fileId: string, size?: number): Promise<{ stream: Readable; mimeType: string } | null>
 }
 
 /* ── Publishing ────────────────────────────────────────────────────── */
