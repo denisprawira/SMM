@@ -1,4 +1,5 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { Users } from 'lucide-react'
 import { PlatformLogo } from '@/components/platform-logo'
 import { StatusPill } from '@/components/status-pill'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -6,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { PLATFORM_LABEL, type Platform } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { openConsentWindow } from '@/features/accounts/api'
+import { accountGroupsQueryOptions, openConsentWindow, type AccountGroup } from '@/features/accounts/api'
 import { useSession } from '@/features/session/api'
 import { accountsQueryOptions, driveFilesQueryOptions, useReconnectAccount, type DriveFile, type SocialAccount } from '../api'
 import { StepBody } from '../components/step-body'
@@ -24,6 +25,20 @@ export function AccountsStep() {
   const selectAll = () => {
     const added = PLATFORM_ORDER.flatMap((p) => accounts.filter((a) => a.platform === p && selectable(a) && !draft.targetIds.includes(a.id)))
     setTargets([...orderedTargets(draft, accounts), ...added], media[0])
+  }
+
+  // Groups (Social Accounts → Groups): one click adds the group's usable accounts; a second click removes them.
+  const { data: groups = [] } = useQuery(accountGroupsQueryOptions)
+  const usable = (g: AccountGroup) => PLATFORM_ORDER.flatMap((p) => accounts.filter((a) => a.platform === p && g.accountIds.includes(a.id) && selectable(a)))
+  const groupOn = (g: AccountGroup) => {
+    const members = usable(g)
+    return members.length > 0 && members.every((a) => draft.targetIds.includes(a.id))
+  }
+  const toggleGroup = (g: AccountGroup) => {
+    const members = usable(g)
+    const current = orderedTargets(draft, accounts)
+    if (groupOn(g)) setTargets(current.filter((a) => !members.some((m) => m.id === a.id)), media[0])
+    else setTargets([...current, ...members.filter((m) => !draft.targetIds.includes(m.id))], media[0])
   }
 
   return (
@@ -47,10 +62,36 @@ export function AccountsStep() {
         </div>
       }
     >
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        {PLATFORM_ORDER.map((platform) => (
-          <PlatformCard key={platform} platform={platform} accounts={accounts.filter((a) => a.platform === platform)} draft={draft} media={media} selectable={selectable} />
-        ))}
+      <div className="flex flex-col gap-4">
+        {groups.length > 0 && (
+          <div role="group" aria-label="Account groups" className="flex flex-wrap items-center gap-2">
+            <span className="text-body-sm font-medium text-muted-foreground">Groups</span>
+            {groups.map((g) => {
+              const n = usable(g).length
+              const on = groupOn(g)
+              return (
+                <Button
+                  key={g.id}
+                  variant={on ? 'default' : 'outline'}
+                  size="sm"
+                  aria-pressed={on}
+                  disabled={n === 0}
+                  title={n === 0 ? 'None of this group’s accounts can take this media right now' : undefined}
+                  onClick={() => toggleGroup(g)}
+                >
+                  <Users />
+                  {g.name}
+                  <span className="opacity-70">{n}</span>
+                </Button>
+              )
+            })}
+          </div>
+        )}
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          {PLATFORM_ORDER.map((platform) => (
+            <PlatformCard key={platform} platform={platform} accounts={accounts.filter((a) => a.platform === platform)} draft={draft} media={media} selectable={selectable} />
+          ))}
+        </div>
       </div>
     </StepBody>
   )
