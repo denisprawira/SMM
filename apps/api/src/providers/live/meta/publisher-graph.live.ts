@@ -1,7 +1,7 @@
 import { readBody, retryAfterOf, send } from '../../../modules/publishing/pipeline/live-http.js'
 import { rangeChunks, type PipelineContext } from '../../../modules/publishing/pipeline/publisher-kit.js'
 import { ProviderError } from '../../provider-errors.js'
-import type { ProviderDeps } from '../../provider.types.js'
+import type { AccountCreds, ProviderDeps } from '../../provider.types.js'
 import { graphBase } from './profile.live.js'
 
 /** Graph API error object (`{ error: { … } }`). */
@@ -16,7 +16,7 @@ const RATE_CODES = new Set([4, 17, 32, 613])
  * 10 and 200–299 = permission missing → `ERR_PERMISSION_REVOKED`; 4/17/32/613/80001–80014 = throttled; transient or
  * 5xx → retryable `ERR_PROVIDER_UNAVAILABLE`; everything else → `ERR_PLATFORM_REJECTED` with Meta's message.
  */
-export function metaPublishError(status: number, err: GraphError | undefined, text: string, ctx: Pick<PipelineContext, 'account'>, retryAfter?: number): ProviderError {
+export function metaPublishError(status: number, err: GraphError | undefined, text: string, ctx: { account: { name: string } }, retryAfter?: number): ProviderError {
   const code = err?.code
   // Meta's edge sometimes answers with an HTML error page — never show that markup to the user.
   const message = err?.error_user_msg || err?.message || (text.trimStart().startsWith('<') ? '' : text) || `HTTP ${status}`
@@ -28,6 +28,26 @@ export function metaPublishError(status: number, err: GraphError | undefined, te
   if (err?.is_transient || code === 1 || code === 2 || status >= 500) return new ProviderError('ERR_PROVIDER_UNAVAILABLE', true, {}, status, message)
   if (status === 401) return new ProviderError('ERR_TOKEN_EXPIRED', false, { account: ctx.account.name }, status, message)
   return new ProviderError('ERR_PLATFORM_REJECTED', false, { reason: message.slice(0, 300) }, status, message)
+}
+
+/**
+ * `DELETE /{id}` — Instagram media, Page posts and Page videos. Meta's 100/33 means "does not exist, cannot be loaded
+ * due to missing permissions, or does not support this operation", so it only counts as already deleted when the
+ * object can no longer be read either; a readable object means the delete was refused (missing permission).
+ */
+export async function graphDelete(deps: ProviderDeps, account: Pick<AccountCreds, 'name' | 'accessToken'>, id: string): Promise<void> {
+  const token = await account.accessToken()
+  const url = (params: Record<string, string>) => `${graphBase(deps)}/${encodeURIComponent(id)}?${new URLSearchParams({ ...params, access_token: token })}`
+  const res = await send(url({}), { method: 'DELETE', signal: AbortSignal.timeout(30_000) })
+  const { text, json } = await readBody(res)
+  const err = (json as { error?: GraphError } | null)?.error
+  if (res.ok && !err) return
+  if (err?.code === 100 && err.error_subcode === 33) {
+    const still = await send(url({ fields: 'id' }), { method: 'GET', signal: AbortSignal.timeout(30_000) })
+    if (!still.ok) return
+    throw new ProviderError('ERR_PERMISSION_REVOKED', false, { page: account.name }, res.status, err.message)
+  }
+  throw metaPublishError(res.status, err, text, { account })
 }
 
 /** Graph API calls of one publish run (token from the account; `graph-video` host for resumable Page videos). */

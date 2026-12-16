@@ -112,6 +112,8 @@ export interface PublisherProvider {
   /** Throws `ProviderError` for hard limits before streaming, when knowable. */
   preflight(ctx: PublishContext): Promise<void>
   publish(ctx: PublishContext): Promise<PublishResult>
+  /** Deletes a published post on the platform; an already-deleted post counts as success. Absent = no delete API (TikTok). */
+  deletePost?(account: AccountCreds, externalPostId: string): Promise<void>
 }
 
 /* ── Profiles & insights ───────────────────────────────────────────── */

@@ -1,8 +1,8 @@
 import { calendarTzIana, CALENDAR_TIMEZONES, wallClockInstant } from '@smm/shared'
-import type { CalendarPost, CalendarStatus, CalendarTarget } from '@smm/shared/calendar'
+import type { CalendarPost, CalendarStatus, CalendarTarget, DeleteEverywhereResult } from '@smm/shared/calendar'
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { apiRequest } from '@/lib/api'
+import { ApiError, apiRequest } from '@/lib/api'
 import { appNow, appToday, workspaceTimeZone } from '@/lib/clock'
 import { PLATFORM_LABEL, type Platform } from '@/lib/types'
 import { dateOf, formatWhen } from './date-utils'
@@ -123,6 +123,8 @@ function useOptimisticCalendar() {
 }
 
 const genericError = () => toast.error('Something went wrong', { description: 'Please try again.', duration: Infinity })
+/** 404 on a delete: the post is already gone (another tab, a double click) — nothing to undo or report. */
+const alreadyGone = (error: unknown) => error instanceof ApiError && error.status === 404
 export type RescheduleInput = { postId: string; changes: { targetId: string; at: string }[]; timezone?: string }
 
 function applyReschedule(post: CalendarPost, input: RescheduleInput): CalendarPost {
@@ -166,11 +168,46 @@ export function useDeletePost() {
   return useMutation({
     mutationFn: (post: CalendarPost) => apiRequest<CalendarPost>(`/api/posts/${encodeURIComponent(post.id)}`, { method: 'DELETE' }),
     onMutate: (post) => cache.apply((posts) => posts.filter((candidate) => candidate.id !== post.id)),
-    onError: (_error, _post, ctx) => { cache.rollback(ctx); genericError() },
+    onError: (error, _post, ctx) => {
+      if (alreadyGone(error)) return
+      cache.rollback(ctx)
+      genericError()
+    },
     onSuccess: (post) => toast.success('Post deleted', {
       description: `${post.title} was removed from the calendar. The file stays in your Drive.`,
       action: { label: 'Undo', onClick: () => restore.mutate(post) },
     }),
+    onSettled: cache.settle,
+  })
+}
+
+/** Deletes the live copies on each platform, then the post (no undo — platform deletes are permanent). */
+export function useDeleteEverywhere() {
+  const cache = useOptimisticCalendar()
+  const names = (platforms: Platform[]) => [...new Set(platforms)].map((p) => PLATFORM_LABEL[p]).join(', ')
+  return useMutation({
+    mutationFn: (post: CalendarPost) => apiRequest<DeleteEverywhereResult>(`/api/posts/${encodeURIComponent(post.id)}/delete-everywhere`, { method: 'POST' }),
+    // Hidden at once so it can't be opened and deleted again while the platforms answer; a failure refetches it.
+    onMutate: (post) => {
+      toast.loading('Deleting from platforms…', { id: 'delete-everywhere' })
+      return cache.apply((posts) => posts.filter((candidate) => candidate.id !== post.id))
+    },
+    onError: (error, _post, ctx) => {
+      toast.dismiss('delete-everywhere')
+      if (alreadyGone(error)) return
+      cache.rollback(ctx)
+      genericError()
+    },
+    onSuccess: (r) => {
+      const done = r.removed.length ? `Deleted from ${names(r.removed)}.` : ''
+      if (!r.deleted) {
+        const why = r.failed.map((f) => `${PLATFORM_LABEL[f.platform]}: ${f.message}`).join(' ')
+        toast.error('Couldn’t delete everywhere', { id: 'delete-everywhere', description: [why, done, 'The post stays in Relay so you can try again.'].filter(Boolean).join(' '), duration: Infinity })
+        return
+      }
+      const manual = r.manual.length ? `${names(r.manual)} doesn’t let apps delete posts — delete it in the ${names(r.manual)} app.` : ''
+      toast.success('Post deleted', { id: 'delete-everywhere', description: [done, manual].filter(Boolean).join(' ') || `${r.post.title} was removed from the calendar.`, duration: manual ? Infinity : undefined })
+    },
     onSettled: cache.settle,
   })
 }
