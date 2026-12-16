@@ -2,26 +2,28 @@
   "name": "smm",
   "private": true,
   "packageManager": "pnpm@9.12.2",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
-    "dev": "concurrently -k -n api,web -c blue,magenta \"pnpm --filter @smm/api dev\" \"pnpm --filter @smm/web dev\"",
-    "dev:web": "pnpm --filter @smm/web dev",
-    "dev:api": "pnpm --filter @smm/api dev",
+    "dev": "turbo run dev",
+    "dev:web": "turbo run dev --filter=@smm/web",
+    "dev:api": "turbo run dev --filter=@smm/api",
     "infra:up": "docker compose up -d --wait",
     "infra:down": "docker compose down",
     "db:migrate": "pnpm --filter @smm/api db:migrate",
     "db:deploy": "pnpm --filter @smm/api db:deploy",
     "db:seed": "pnpm --filter @smm/api db:seed",
     "db:reset": "pnpm --filter @smm/api db:reset",
-    "build": "pnpm -r --filter @smm/shared --filter @smm/api --filter @smm/web build",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
-    "test:e2e": "pnpm --filter @smm/api test:e2e",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
     "verify:figures": "pnpm --filter @smm/api exec tsx ../../scripts/verify-figures.ts",
-    "lint": "pnpm -r lint",
-    "preview": "pnpm --filter @smm/web preview"
+    "lint": "turbo run lint",
+    "preview": "turbo run preview --filter=@smm/web"
   },
   "devDependencies": {
-    "concurrently": "10.0.7"
+    "turbo": "2.11.14"
   }
 }
