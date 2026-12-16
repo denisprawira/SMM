@@ -7,7 +7,7 @@ import { PrismaService } from '../infra/prisma/prisma.service.js'
 import { QUEUES, type Queues } from '../infra/queue/queue.module.js'
 import { REDIS } from '../infra/queue/redis.provider.js'
 import { buildProviders } from './provider-registry.js'
-import { DRIVE_PROVIDER, INSIGHTS_PROVIDERS, OAUTH_PROVIDERS, PROFILE_PROVIDERS, PROVIDER_BUNDLE, PUBLISHERS, type ProviderBundle } from './provider.types.js'
+import { COMMENTS_PROVIDERS, DRIVE_PROVIDER, INSIGHTS_PROVIDERS, OAUTH_PROVIDERS, PROFILE_PROVIDERS, PROVIDER_BUNDLE, PUBLISHERS, type ProviderBundle } from './provider.types.js'
 import { SandboxScenarioService } from './sandbox/scenario.js'
 import { TokenService } from './token.service.js'
 
@@ -30,8 +30,9 @@ import { TokenService } from './token.service.js'
     { provide: PUBLISHERS, inject: [PROVIDER_BUNDLE], useFactory: (b: ProviderBundle) => b.publishers },
     { provide: PROFILE_PROVIDERS, inject: [PROVIDER_BUNDLE], useFactory: (b: ProviderBundle) => b.profiles },
     { provide: INSIGHTS_PROVIDERS, inject: [PROVIDER_BUNDLE], useFactory: (b: ProviderBundle) => b.insights },
+    { provide: COMMENTS_PROVIDERS, inject: [PROVIDER_BUNDLE], useFactory: (b: ProviderBundle) => b.comments },
     TokenService,
   ],
-  exports: [SandboxScenarioService, PROVIDER_BUNDLE, DRIVE_PROVIDER, OAUTH_PROVIDERS, PUBLISHERS, PROFILE_PROVIDERS, INSIGHTS_PROVIDERS, TokenService],
+  exports: [SandboxScenarioService, PROVIDER_BUNDLE, DRIVE_PROVIDER, OAUTH_PROVIDERS, PUBLISHERS, PROFILE_PROVIDERS, INSIGHTS_PROVIDERS, COMMENTS_PROVIDERS, TokenService],
 })
 export class ProvidersModule {}

@@ -150,6 +150,37 @@ export interface InsightsProvider {
   sync(account: AccountCreds, since: string): Promise<InsightsBatch>
 }
 
+/* ── Comments (Engagement page) ────────────────────────────────────── */
+
+/** A comment or reply as a platform returns it. */
+export type ProviderReply = {
+  externalId: string
+  authorName: string
+  authorHandle: string | null
+  authorAvatarUrl: string | null
+  /** Written by the connected account itself. */
+  authorIsOwner: boolean
+  text: string
+  likeCount: number
+  publishedAt: Date
+}
+
+export type ProviderComment = ProviderReply & { replyCount: number; replies: ProviderReply[] }
+
+/** The connected account, to recognise its own comments (platform id, and `@handle` where ids aren't returned). */
+export type CommentOwner = { externalId: string | null; handle: string }
+
+export interface CommentsProvider {
+  /** `false` = the platform API exposes no comment text (TikTok Display API); `list` returns nothing. */
+  readonly supported: boolean
+  /** OAuth scopes the account's token needs to read / reply (checked against the stored grant before calling). */
+  readonly scopes?: { read: string[]; reply: string[] }
+  /** Newest-first top-level comments of one platform post (at most `limit`), each with its replies; `null` = the post was deleted. */
+  list(account: AccountCreds, externalPostId: string, opts: { limit: number; owner: CommentOwner }): Promise<ProviderComment[] | null>
+  /** Posts a reply as the account under a top-level comment; returns the reply as the platform stored it. */
+  reply(account: AccountCreds, a: { externalPostId: string; parentExternalId: string; text: string; owner: CommentOwner }): Promise<ProviderReply>
+}
+
 /* ── Registry ──────────────────────────────────────────────────────── */
 
 /** Everything a provider implementation may need (they are built by `provider-registry.ts`, not by Nest DI). */
@@ -169,6 +200,7 @@ export type ProviderBundle = {
   publishers: Record<Platform, PublisherProvider>
   profiles: Record<Platform, ProfileProvider>
   insights: Record<Platform, InsightsProvider>
+  comments: Record<Platform, CommentsProvider>
 }
 
 /** DI tokens (`@Inject(PUBLISHERS) publishers: Record<Platform, PublisherProvider>`). */
@@ -177,4 +209,5 @@ export const OAUTH_PROVIDERS = Symbol('OAUTH_PROVIDERS')
 export const PUBLISHERS = Symbol('PUBLISHERS')
 export const PROFILE_PROVIDERS = Symbol('PROFILE_PROVIDERS')
 export const INSIGHTS_PROVIDERS = Symbol('INSIGHTS_PROVIDERS')
+export const COMMENTS_PROVIDERS = Symbol('COMMENTS_PROVIDERS')
 export const PROVIDER_BUNDLE = Symbol('PROVIDER_BUNDLE')

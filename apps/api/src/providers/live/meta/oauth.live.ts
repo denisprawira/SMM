@@ -8,9 +8,15 @@ export const META_SCOPES = [
   'instagram_basic',
   'instagram_content_publish',
   'instagram_manage_insights',
+  /** Read and reply to comments (Engagement page). */
+  'instagram_manage_comments',
   'pages_show_list',
   'pages_read_engagement',
   'pages_manage_posts',
+  /** Read comments people leave on the page's posts (Engagement page). */
+  'pages_read_user_content',
+  /** Reply to those comments as the page (Engagement page). */
+  'pages_manage_engagement',
   'read_insights',
   'business_management',
 ]

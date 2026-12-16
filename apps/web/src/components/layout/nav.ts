@@ -1,5 +1,5 @@
 import type { LinkProps } from '@tanstack/react-router'
-import { Activity, Calendar, ChartColumn, Folder, LayoutDashboard, Settings, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Calendar, ChartColumn, Folder, LayoutDashboard, MessagesSquare, Settings, Users, type LucideIcon } from 'lucide-react'
 
 export type NavItem = {
   to: LinkProps['to']
@@ -17,6 +17,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/calendar', label: 'Publishing Calendar', icon: Calendar },
   { to: '/accounts', label: 'Social Accounts', icon: Users },
   { to: '/monitoring', label: 'Post Monitoring', icon: Activity, showFailedCount: true },
+  { to: '/engagement', label: 'Engagement', icon: MessagesSquare },
   { to: '/analytics', label: 'Analytics', icon: ChartColumn },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
