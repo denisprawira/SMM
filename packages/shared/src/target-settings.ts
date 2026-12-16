@@ -26,6 +26,8 @@ export const InstagramSettingsSchema = z.object({
   platform: z.literal('instagram'),
   caption: z.string().nullable(),
   coverFrame: z.number().int(),
+  /** Single video: a Reel or a 24-hour Story (videos up to 60 s). */
+  publishAs: z.enum(['reel', 'story']).default('reel'),
   shareToFeed: z.boolean(),
   allowComments: z.boolean(),
   hideLikes: z.boolean(),
@@ -46,6 +48,8 @@ export const YouTubeSettingsSchema = z.object({
 })
 export const FacebookSettingsSchema = z.object({
   platform: z.literal('facebook'),
+  /** Vertical videos up to 90 s: a Page Reel or a regular Page video (other videos are always Page videos). */
+  publishAs: z.enum(['reel', 'video']).default('reel'),
   caption: z.string().nullable(),
   allowComments: z.boolean(),
   allowEmbedding: z.boolean(),
@@ -76,7 +80,7 @@ export function defaultSettings(platform: Platform, media?: (MediaFacts & { aspe
     case 'tiktok':
       return { platform, caption: null, coverFrame: 0, whoCanView: 'everyone', allowComments: true, allowDuet: true, allowStitch: false, brandedContent: false }
     case 'instagram':
-      return { platform, caption: null, coverFrame: 0, shareToFeed: true, allowComments: true, hideLikes: false }
+      return { platform, caption: null, coverFrame: 0, publishAs: 'reel', shareToFeed: true, allowComments: true, hideLikes: false }
     case 'youtube':
       return {
         platform,
@@ -91,6 +95,6 @@ export function defaultSettings(platform: Platform, media?: (MediaFacts & { aspe
         madeForKids: false,
       }
     case 'facebook':
-      return { platform, caption: null, allowComments: true, allowEmbedding: true }
+      return { platform, publishAs: 'reel', caption: null, allowComments: true, allowEmbedding: true }
   }
 }

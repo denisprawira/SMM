@@ -1,11 +1,9 @@
 import { Plus, RotateCcw, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Thumbnail } from '@/components/thumbnail'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import type { ThumbnailTone } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { addHashtag, extractHashtags, removeHashtag } from '../model'
 
@@ -62,7 +60,7 @@ export function TagChip({ label, onRemove }: { label: string; onRemove: () => vo
 }
 
 /** Hashtag chips mirror the hashtags in the caption; removing/adding edits the caption. */
-export function HashtagsField({ caption, onChange, suggestions, className }: { caption: string; onChange: (caption: string) => void; suggestions: string[]; className?: string }) {
+export function HashtagsField({ caption, onChange, suggestions = [], className }: { caption: string; onChange: (caption: string) => void; suggestions?: string[]; className?: string }) {
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
   const tags = extractHashtags(caption)
@@ -148,34 +146,6 @@ export function TagsInput({ id, tags, onChange, placeholder = 'Add tag' }: { id:
         }}
         className="h-6 min-w-20 flex-1 rounded-none border-0 bg-transparent p-0 text-body-sm shadow-none focus-visible:ring-0"
       />
-    </div>
-  )
-}
-
-/** Six frames from the video; the chosen one gets a 2.5px accent border. */
-export function CoverFrames({ tones, value, onChange }: { tones: ThumbnailTone[]; value: number; onChange: (index: number) => void }) {
-  return (
-    <div role="radiogroup" aria-label="Cover frame" className="flex flex-wrap items-center gap-2">
-      {tones.map((tone, i) => {
-        const selected = i === value
-        return (
-          <button
-            key={i}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            aria-label={`Frame ${i + 1}`}
-            onClick={() => onChange(i)}
-            className={cn(
-              'relative h-[78px] w-11 shrink-0 overflow-hidden rounded-md transition-opacity outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 md:h-[84px] md:w-12',
-              !selected && 'hover:opacity-100 md:opacity-80',
-            )}
-          >
-            <Thumbnail tone={tone} ratio={48 / 84} className="absolute inset-0 h-full w-full rounded-none" />
-            {selected && <span aria-hidden className="absolute inset-0 rounded-md border-[2.5px] border-primary" />}
-          </button>
-        )
-      })}
     </div>
   )
 }

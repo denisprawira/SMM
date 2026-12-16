@@ -1,4 +1,4 @@
-import { imagePublishIssue, PLATFORM_LIMITS, type InstagramSettings } from '@smm/shared'
+import { canBeStory, imagePublishIssue, PLATFORM_LIMITS, type InstagramSettings } from '@smm/shared'
 import { formatOfMime } from '../../../modules/publishing/pipeline/live-http.js'
 import { clip, CommitLostError, coverOffsetMs, pipelineContext, pollUntil, unconfirmedError, type PipelineContext } from '../../../modules/publishing/pipeline/publisher-kit.js'
 import { ProviderError } from '../../provider-errors.js'
@@ -11,7 +11,7 @@ type ContainerStatus = 'IN_PROGRESS' | 'FINISHED' | 'PUBLISHED' | 'ERROR' | 'EXP
 /**
  * Instagram Graph API content publishing (DESIGN §6.4, REVIEW W5-1/W5-2).
  *
- * - Reel: container `POST /{ig-user}/media { media_type: REELS, upload_type: resumable }` → the Drive bytes are
+ * - Reel / Story (`publishAs`): container `POST /{ig-user}/media { media_type: REELS | STORIES, upload_type: resumable }` → the Drive bytes are
  *   streamed to `rupload.facebook.com/ig-api-upload/{ver}/{container}` → poll `status_code` until `FINISHED`.
  * - Image / carousel: Instagram pulls the signed `/api/media/:token` URLs (`image_url`, child containers).
  * - `media_publish { creation_id }` is the irreversible call (commit point). A container is published at most once,
@@ -36,6 +36,9 @@ export class InstagramLivePublisher implements PublisherProvider {
     for (const m of images) {
       if (imagePublishIssue({ kind: 'image', format: formatOfMime(m.mimeType), sizeMb: m.sizeBytes / 1e6 }, 'instagram')) throw new ProviderError('ERR_UNSUPPORTED_MEDIA', false, { file: m.name })
     }
+    const video = ctx.media[0]
+    if (videos === 1 && video && (ctx.target.settings as InstagramSettings).publishAs === 'story' && !canBeStory(video))
+      throw new ProviderError('ERR_UNSUPPORTED_MEDIA', false, { file: video.name })
     const limit = await this.graph(ctx).get<{ data?: { quota_usage?: number; config?: { quota_total?: number } }[] }>(`${this.igUser(ctx)}/content_publishing_limit`, { fields: 'quota_usage,config' })
     const row = limit.data?.[0]
     if (row?.config?.quota_total && (row.quota_usage ?? 0) >= row.config.quota_total)
@@ -68,13 +71,13 @@ export class InstagramLivePublisher implements PublisherProvider {
     const m = ctx.media[0]!
 
     if (m.kind === 'video') {
-      const { id } = await g.post<{ id?: string }>(`${ig}/media`, {
-        media_type: 'REELS',
-        upload_type: 'resumable',
-        caption,
-        share_to_feed: s.shareToFeed,
-        thumb_offset: coverOffsetMs(m, s.coverFrame),
-      })
+      // Stories take no caption, cover or feed option.
+      const { id } = await g.post<{ id?: string }>(
+        `${ig}/media`,
+        s.publishAs === 'story'
+          ? { media_type: 'STORIES', upload_type: 'resumable' }
+          : { media_type: 'REELS', upload_type: 'resumable', caption, share_to_feed: s.shareToFeed, thumb_offset: coverOffsetMs(m, s.coverFrame) },
+      )
       if (!id) throw new ProviderError('ERR_PROVIDER_UNAVAILABLE', true, {}, undefined, 'Instagram returned no container id')
       await save(id, false)
       await g.rupload(`https://rupload.facebook.com/ig-api-upload/${g.version}/${id}`, m.sizeBytes)
@@ -162,7 +165,7 @@ export class InstagramLivePublisher implements PublisherProvider {
       await ctx.warn('permalink', (e as Error).message).catch(() => undefined)
     }
     const s = ctx.target.settings as InstagramSettings
-    if (!s.allowComments && !mediaId.startsWith('container_')) {
+    if (!s.allowComments && s.publishAs !== 'story' && !mediaId.startsWith('container_')) {
       await g.post(mediaId, { comment_enabled: false }).catch((e: unknown) => ctx.warn('comments', (e as Error).message).catch(() => undefined))
     }
     return result

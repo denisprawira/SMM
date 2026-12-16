@@ -15,6 +15,8 @@ export const PLATFORM_LIMITS = {
   tiktokMaxSec: 600,
   /** Instagram Reels length. */
   reelsMaxSec: 900,
+  /** Instagram Stories (video) length. */
+  storyMaxSec: 60,
   /** YouTube Shorts: vertical and at most 3 minutes. */
   shortMaxSec: 180,
   /** Facebook Page Reels. */
@@ -72,6 +74,13 @@ export function canBeShort(media?: (MediaFacts & { aspect?: string }) | null) {
   const aspect = media.aspect ?? aspectLabel(media.width ?? 0, media.height ?? 0)
   return (media.durationSec ?? 0) <= PLATFORM_LIMITS.shortMaxSec && aspect === '9:16'
 }
+
+/** Instagram Story: a video up to 60 s. */
+export const canBeStory = (media?: MediaFacts | null) => media?.kind === 'video' && (media.durationSec ?? 0) <= PLATFORM_LIMITS.storyMaxSec
+
+/** Facebook Page Reel: a vertical video up to 90 s (unknown dimensions → regular Page video). */
+export const canBeFacebookReel = (media?: MediaFacts | null) =>
+  media?.kind === 'video' && !!media.width && !!media.height && media.height > media.width && (media.durationSec ?? Infinity) <= PLATFORM_LIMITS.facebookReelMaxSec
 
 /**
  * Image limits of the live publishing APIs (Instagram Graph: JPEG ≤ 8 MB; TikTok photo posts: JPEG/WebP ≤ 20 MB;
