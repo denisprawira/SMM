@@ -14,9 +14,7 @@ Product rules that every section below respects:
 - **Publishing status is per target** (post × social account), never per post. `PublishTarget.status` is the only
   status column; post-level status is always derived on the client (`aggregateStatus`, `statusSummary`).
 
-Verification done while writing this design (scratchpad prototypes in
-`/private/tmp/claude-501/-Users-denisprawira-se-projects-SMM/73c22faa-63be-4a5a-a1c2-3e9e300d49c6/scratchpad/proto`,
-`.../scratchpad/sh`, `.../scratchpad/ws`):
+Verification done while writing this design (throwaway prototypes, not kept in the repo):
 
 1. NestJS 12.6 (ESM-only) app compiled by `@swc/cli` with legacy decorators + decorator metadata boots, serves
    `GET`/`POST`, resolves constructor DI, and a zod pipe returns 400. ✔

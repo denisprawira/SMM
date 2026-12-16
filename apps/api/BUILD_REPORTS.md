@@ -38,7 +38,7 @@ Checked in headless Chrome against a private API on 3141 and a private Vite on 5
 
 I verified and applied every REVIEW.md finding tagged F, except the parts listed under deviations, plus the schema requests for other packages that had to land before the freeze (W2-1, W4-1, W4-2, W9-2) and moving #34 into core (W9-3).
 
-The repo copy of the design doc, `/Users/denisprawira/se-projects/SMM/apps/api/DESIGN.md`, has a new §0 "Foundation notes" with inline fixes. The scratchpad copy holds the same updated text; the original is kept at `/private/tmp/claude-501/-Users-denisprawira-se-projects-SMM/73c22faa-63be-4a5a-a1c2-3e9e300d49c6/scratchpad/api/DESIGN.original.md`.
+The design doc, `apps/api/DESIGN.md`, has a new §0 "Foundation notes" with inline fixes.
 
 **Acceptance:** 12/12 passed
 
