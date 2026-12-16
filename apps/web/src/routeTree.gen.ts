@@ -16,6 +16,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAccountsRouteImport } from './routes/_app/accounts'
 import { Route as AppAnalyticsRouteImport } from './routes/_app/analytics'
 import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
+import { Route as AppEngagementRouteImport } from './routes/_app/engagement'
 import { Route as AppLibraryRouteImport } from './routes/_app/library'
 import { Route as AppMonitoringRouteImport } from './routes/_app/monitoring'
 import { Route as CreateIndexRouteImport } from './routes/create/index'
@@ -65,6 +66,11 @@ const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
 const AppCalendarRoute = AppCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppEngagementRoute = AppEngagementRouteImport.update({
+  id: '/engagement',
+  path: '/engagement',
   getParentRoute: () => AppRoute,
 } as any)
 const AppLibraryRoute = AppLibraryRouteImport.update({
@@ -157,6 +163,7 @@ export interface FileRoutesByFullPath {
   '/accounts': typeof AppAccountsRouteWithChildren
   '/analytics': typeof AppAnalyticsRoute
   '/calendar': typeof AppCalendarRoute
+  '/engagement': typeof AppEngagementRoute
   '/library': typeof AppLibraryRouteWithChildren
   '/monitoring': typeof AppMonitoringRouteWithChildren
   '/create/accounts': typeof CreateAccountsRoute
@@ -179,6 +186,7 @@ export interface FileRoutesByTo {
   '/accounts': typeof AppAccountsRouteWithChildren
   '/analytics': typeof AppAnalyticsRoute
   '/calendar': typeof AppCalendarRoute
+  '/engagement': typeof AppEngagementRoute
   '/library': typeof AppLibraryRouteWithChildren
   '/monitoring': typeof AppMonitoringRouteWithChildren
   '/create/accounts': typeof CreateAccountsRoute
@@ -205,6 +213,7 @@ export interface FileRoutesById {
   '/_app/accounts': typeof AppAccountsRouteWithChildren
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/calendar': typeof AppCalendarRoute
+  '/_app/engagement': typeof AppEngagementRoute
   '/_app/library': typeof AppLibraryRouteWithChildren
   '/_app/monitoring': typeof AppMonitoringRouteWithChildren
   '/create/accounts': typeof CreateAccountsRoute
@@ -232,6 +241,7 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/analytics'
     | '/calendar'
+    | '/engagement'
     | '/library'
     | '/monitoring'
     | '/create/accounts'
@@ -254,6 +264,7 @@ export interface FileRouteTypes {
     | '/accounts'
     | '/analytics'
     | '/calendar'
+    | '/engagement'
     | '/library'
     | '/monitoring'
     | '/create/accounts'
@@ -279,6 +290,7 @@ export interface FileRouteTypes {
     | '/_app/accounts'
     | '/_app/analytics'
     | '/_app/calendar'
+    | '/_app/engagement'
     | '/_app/library'
     | '/_app/monitoring'
     | '/create/accounts'
@@ -353,6 +365,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/calendar'
       preLoaderRoute: typeof AppCalendarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/engagement': {
+      id: '/_app/engagement'
+      path: '/engagement'
+      fullPath: '/engagement'
+      preLoaderRoute: typeof AppEngagementRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/library': {
@@ -510,6 +529,7 @@ interface AppRouteChildren {
   AppAccountsRoute: typeof AppAccountsRouteWithChildren
   AppAnalyticsRoute: typeof AppAnalyticsRoute
   AppCalendarRoute: typeof AppCalendarRoute
+  AppEngagementRoute: typeof AppEngagementRoute
   AppLibraryRoute: typeof AppLibraryRouteWithChildren
   AppMonitoringRoute: typeof AppMonitoringRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
@@ -524,6 +544,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAccountsRoute: AppAccountsRouteWithChildren,
   AppAnalyticsRoute: AppAnalyticsRoute,
   AppCalendarRoute: AppCalendarRoute,
+  AppEngagementRoute: AppEngagementRoute,
   AppLibraryRoute: AppLibraryRouteWithChildren,
   AppMonitoringRoute: AppMonitoringRouteWithChildren,
   AppIndexRoute: AppIndexRoute,

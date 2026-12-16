@@ -6,6 +6,7 @@ import { seedAccountGroups, seedCanonicalAccounts } from './canonical.js'
 import type { SeedContext } from './context.js'
 import { seedDrafts } from './drafts.js'
 import { seedDrive } from './drive.js'
+import { seedEngagement } from './engagement.js'
 import { seedIdentity } from './identity.js'
 import { SEED_NOW } from './lib/time.js'
 import { seedPosts } from './posts.js'
@@ -22,7 +23,7 @@ export async function truncateAll(prisma: PrismaClient) {
 
 /**
  * Truncate, then seed in dependency order: identity → canonical accounts + groups (foundation) → accounts → drive →
- * posts → analytics → drafts (DESIGN §9).
+ * posts → analytics → engagement → drafts (DESIGN §9).
  * Used by `prisma db seed` (run.ts), `POST /api/dev/reseed` and the e2e harness.
  */
 export async function seedAll(prisma: PrismaClient, opts: { cipher: TokenCipher; now?: Date }) {
@@ -35,5 +36,6 @@ export async function seedAll(prisma: PrismaClient, opts: { cipher: TokenCipher;
   await seedDrive(prisma, ctx)
   await seedPosts(prisma, ctx)
   await seedAnalytics(prisma, ctx)
+  await seedEngagement(prisma, ctx)
   await seedDrafts(prisma, ctx)
 }

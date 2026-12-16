@@ -26,6 +26,7 @@ export const JOB = {
   sweep: 'sweep',
   accountHealth: 'account-health',
   insightsSync: 'insights-sync',
+  commentsSync: 'comments-sync',
   oauthGc: 'oauth-gc',
   driveIndex: 'index',
   oauthComplete: 'complete',
