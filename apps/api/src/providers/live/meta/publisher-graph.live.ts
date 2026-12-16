@@ -18,7 +18,8 @@ const RATE_CODES = new Set([4, 17, 32, 613])
  */
 export function metaPublishError(status: number, err: GraphError | undefined, text: string, ctx: Pick<PipelineContext, 'account'>, retryAfter?: number): ProviderError {
   const code = err?.code
-  const message = err?.error_user_msg || err?.message || text || `HTTP ${status}`
+  // Meta's edge sometimes answers with an HTML error page — never show that markup to the user.
+  const message = err?.error_user_msg || err?.message || (text.trimStart().startsWith('<') ? '' : text) || `HTTP ${status}`
   if (code === 190 || code === 102 || code === 463 || code === 467) return new ProviderError('ERR_TOKEN_EXPIRED', false, { account: ctx.account.name }, status, message)
   if (code === 10 || (code !== undefined && code >= 200 && code < 300)) return new ProviderError('ERR_PERMISSION_REVOKED', false, { page: ctx.account.name }, status, message)
   if ((code !== undefined && (RATE_CODES.has(code) || (code >= 80001 && code <= 80014))) || status === 429)
@@ -81,6 +82,9 @@ export class GraphClient {
     const debug = (json as { debug_info?: { retriable?: boolean; message?: string } } | null)?.debug_info
     if (res.ok && !debug && !(json as { error?: unknown } | null)?.error) return
     if (debug) throw new ProviderError(debug.retriable ? 'ERR_PROVIDER_UNAVAILABLE' : 'ERR_PLATFORM_REJECTED', !!debug.retriable, debug.retriable ? {} : { reason: debug.message ?? 'upload rejected' }, res.status, debug.message)
+    // A bare edge error page ("4xx Client Error — The request could not be processed") carries no reason: retry the
+    // whole upload with a fresh container instead of failing the post for good.
+    if (!json) throw new ProviderError('ERR_PROVIDER_UNAVAILABLE', true, {}, res.status, `Meta’s upload server refused the video (HTTP ${res.status})`)
     throw metaPublishError(res.status, (json as { error?: GraphError } | null)?.error, text, this.ctx, retryAfterOf(res))
   }
 

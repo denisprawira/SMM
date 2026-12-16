@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { pkcePair, sha256Hex } from '../../auth/oauth-state.service.js'
 import { GoogleDriveOAuthProvider } from '../../providers/live/google/oauth.live.js'
 import { MetaOAuthProvider, unpackMetaRefresh } from '../../providers/live/meta/oauth.live.js'
 import { TikTokOAuthProvider } from '../../providers/live/tiktok/oauth.live.js'
@@ -81,6 +82,13 @@ describe('consent URLs', () => {
     expect(url.searchParams.get('scope')).toBe('user.info.basic,user.info.profile,user.info.stats,video.publish,video.upload,video.list')
   })
 
+  it('TikTok: PKCE S256 with the challenge hex-encoded, as TikTok checks it', () => {
+    const { verifier, challenge } = pkcePair()
+    const url = new URL(new TikTokOAuthProvider(deps).authorizeUrl({ state: 'st', codeChallenge: challenge, redirectUri }))
+    expect(url.searchParams.get('code_challenge')).toBe(sha256Hex(verifier))
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+  })
+
   it('Meta: versioned dialog; a reconnect re-requests declined permissions', () => {
     const meta = new MetaOAuthProvider(deps)
     const url = new URL(meta.authorizeUrl({ state: 'st', redirectUri }))
@@ -102,11 +110,11 @@ describe('TikTok exchange / refresh / revoke', () => {
       'POST open.tiktokapis.com/v2/oauth/token/': () => token(),
       'GET open.tiktokapis.com/v2/user/info/': () => ({ json: { data: { user: { open_id: 'oid', display_name: 'Northwind Shop', username: 'northwind.shop', follower_count: 12_400 } }, error: { code: 'ok' } } }),
     })
-    const r = await new TikTokOAuthProvider(deps).exchange({ code: 'c0de', redirectUri: 'http://x/cb' })
+    const r = await new TikTokOAuthProvider(deps).exchange({ code: 'c0de', codeVerifier: 'v3rifier', redirectUri: 'http://x/cb' })
     expect(r).toMatchObject({ accessToken: 'act.1', refreshToken: 'rft.1', scopes: ['user.info.basic', 'video.publish'] })
     expect(r.expiresAt!.getTime()).toBe(NOW + 86_400_000)
     expect(r.profiles).toEqual([expect.objectContaining({ externalId: 'oid', name: 'Northwind Shop', handle: '@northwind.shop', audienceCount: 12_400 })])
-    expect(Object.fromEntries(new URLSearchParams(calls[0]!.body))).toMatchObject({ client_key: 'tkey', client_secret: 'tsecret', code: 'c0de', grant_type: 'authorization_code' })
+    expect(Object.fromEntries(new URLSearchParams(calls[0]!.body))).toMatchObject({ client_key: 'tkey', client_secret: 'tsecret', code: 'c0de', grant_type: 'authorization_code', code_verifier: 'v3rifier' })
   })
 
   it('a refused refresh token means the user must sign in again', async () => {
