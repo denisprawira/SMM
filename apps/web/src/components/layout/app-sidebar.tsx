@@ -1,19 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronsUpDown, Settings } from 'lucide-react'
+import { Bell, ChevronsUpDown, Plus, Search, Settings } from 'lucide-react'
 import { GoogleDriveLogo, RelayLogo } from '@/components/brand'
-import { SearchInput } from '@/components/search-input'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
 import { driveQueryOptions } from '@/features/drive/api'
 import { failedJobsCountQueryOptions } from '@/features/monitoring/api'
 import { useSession } from '@/features/session/api'
 import { cn } from '@/lib/utils'
 import { NAV_ITEMS } from './nav'
 
-/** Figma "App Sidebar" (11:181, 248px) — desktop ≥1280px. */
+/**
+ * Figma "App Sidebar v2" (53:296, 232px) — desktop ≥1280px. One chrome layer:
+ * workspace switcher, New post + search, nav, Drive status, user row
+ * (notifications + account settings). Pages carry their own header actions.
+ */
 export function AppSidebar({ className }: { className?: string }) {
   const session = useSession()
   // Live state from the features that own it; the session snapshot covers the first paint.
@@ -22,18 +24,32 @@ export function AppSidebar({ className }: { className?: string }) {
   const drive = liveDrive
     ? { connected: liveDrive.connected, email: liveDrive.email, usedTb: liveDrive.storage.usedTb, totalTb: liveDrive.storage.totalTb }
     : session.drive
-  const usedPct = Math.round((drive.usedTb / drive.totalTb) * 100)
 
   return (
-    <aside className={cn('sticky top-0 h-dvh w-[248px] shrink-0 flex-col overflow-y-auto bg-canvas px-3 pt-4 pb-3', className)}>
-      <Link to="/" className="flex items-center gap-2.5 px-2 pt-1 pb-4">
-        <RelayLogo size={28} />
-        <span className="text-h3 text-foreground">Relay</span>
-      </Link>
+    <aside className={cn('sticky top-0 h-dvh w-[232px] shrink-0 flex-col overflow-y-auto bg-canvas px-2.5 pt-3 pb-3', className)}>
+      <button
+        type="button"
+        className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted/60"
+        title={`${session.workspace.plan} · ${session.workspace.members} members`}
+      >
+        <RelayLogo size={24} />
+        <span className="min-w-0 flex-1 truncate text-body font-medium text-foreground">{session.workspace.name}</span>
+        <ChevronsUpDown aria-hidden className="size-3.5 shrink-0 text-tertiary" />
+      </button>
 
-      <SearchInput size="sm" placeholder="Search" shortcut="⌘K" aria-label="Search" />
+      <div className="mt-2.5 flex items-center gap-1.5">
+        <Button asChild size="sm" className="h-8 flex-1">
+          <Link to="/create">
+            <Plus />
+            New post
+          </Link>
+        </Button>
+        <Button variant="outline" size="icon" aria-label="Search" title="Search (⌘K)" className="shadow-none">
+          <Search />
+        </Button>
+      </div>
 
-      <nav aria-label="Primary" className="mt-4 flex flex-col gap-0.5">
+      <nav aria-label="Primary" className="mt-3.5 flex flex-col gap-px">
         {NAV_ITEMS.map((item) => (
           <Link
             key={item.label}
@@ -48,56 +64,36 @@ export function AppSidebar({ className }: { className?: string }) {
         ))}
       </nav>
 
-      <p className="mt-5 px-2 pb-1.5 text-overline text-tertiary uppercase">Media source</p>
-      <Link to="/settings/integrations/drive" className="flex flex-col gap-2 rounded-[10px] border bg-card p-3 transition-colors hover:border-strong">
-        <span className="flex items-center gap-2">
-          <GoogleDriveLogo size={18} />
-          <span className="text-body-sm font-medium text-foreground">Google Drive</span>
-          <span className="flex-1" />
-          <span
-            aria-label={drive.connected ? 'Connected' : 'Not connected'}
-            className={cn('size-2 rounded-full', drive.connected ? 'bg-success' : 'bg-[var(--border-strong)]')}
-          />
-        </span>
-        {drive.connected ? (
-          <>
-            <span className="truncate text-caption text-muted-foreground">{drive.email}</span>
-            <Progress value={usedPct} aria-label="Drive usage" />
-            <span className="text-caption text-tertiary">
-              {drive.usedTb} TB of {drive.totalTb} TB · files stay in your Drive
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="text-caption text-muted-foreground">Not connected</span>
-            <span className="text-caption text-tertiary">Connect Drive to browse your media</span>
-          </>
-        )}
-      </Link>
-
       <div className="min-h-4 flex-1" />
 
-      <button type="button" className="flex w-full items-center gap-2.5 rounded-lg border bg-card p-2 text-left transition-colors hover:bg-subtle">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-inverse text-body-sm font-medium text-primary-foreground">
-          {session.workspace.initial}
-        </span>
+      <Link
+        to="/settings/integrations/drive"
+        className="flex items-center gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-muted/60"
+        title={drive.connected ? `${drive.email} · files stay in your Drive` : 'Connect Drive to browse your media'}
+      >
+        <GoogleDriveLogo size={16} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-body-sm font-medium text-foreground">{session.workspace.name}</span>
+          <span className="truncate text-body-sm font-medium text-foreground">Google Drive</span>
           <span className="truncate text-caption text-tertiary">
-            {session.workspace.plan} · {session.workspace.members} members
+            {drive.connected ? `${drive.usedTb} of ${drive.totalTb} TB used` : 'Not connected'}
           </span>
         </span>
-        <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-tertiary" />
-      </button>
+        <span
+          aria-label={drive.connected ? 'Connected' : 'Not connected'}
+          className={cn('size-[7px] shrink-0 rounded-full', drive.connected ? 'bg-success' : 'bg-[var(--border-strong)]')}
+        />
+      </Link>
 
-      <div className="mt-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5">
-        <Avatar>
+      <div className="mt-1 flex items-center gap-2 border-t pt-2 pl-2">
+        <Avatar size="sm">
           <AvatarFallback>{session.user.initials}</AvatarFallback>
         </Avatar>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-body-sm font-medium text-foreground">{session.user.name}</span>
-          <span className="truncate text-caption text-tertiary">{session.user.email}</span>
+        <span className="min-w-0 flex-1 truncate text-body-sm font-medium text-foreground" title={session.user.email}>
+          {session.user.name}
         </span>
+        <Button variant="ghost" size="icon-sm" aria-label="Notifications" title="Notifications">
+          <Bell />
+        </Button>
         <Button asChild variant="ghost" size="icon-sm" aria-label="Account settings" title="Account settings">
           <Link to="/settings/profile">
             <Settings />

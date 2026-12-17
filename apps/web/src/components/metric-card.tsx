@@ -36,7 +36,7 @@ export function MetricCard({ label, value, icon: Icon, trend, delta, compare, to
   return (
     <div
       className={cn(
-        'flex min-w-0 flex-col gap-1.5 rounded-xl border px-4 pt-4 pb-3.5 shadow-xs',
+        'flex min-w-0 flex-col gap-1.5 rounded-xl border px-4 pt-4 pb-3.5',
         tone === 'warning' ? 'border-warning bg-warning-subtle' : 'bg-card',
         className,
       )}

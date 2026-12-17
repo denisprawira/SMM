@@ -1,8 +1,9 @@
 import { compactCount, relativeTime } from '@smm/shared'
 import { useIsMutating, useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { AlertTriangle, Eye, Heart, Info, MessageCircle, MessageSquareReply, RefreshCw, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Info, RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { StatStrip } from '@/components/stat-strip'
 import { Topbar } from '@/components/layout/topbar'
 import { PageContent, PageHeader } from '@/components/page'
 import { PlatformLogo } from '@/components/platform-logo'
@@ -197,38 +198,24 @@ function AccountNotice({ account }: { account: EngagementAccount }) {
 function StatsRow({ overview, countsOnly, onNeedsReply }: { overview: EngagementOverview; countsOnly: boolean; onNeedsReply: () => void }) {
   const t = overview.totals
   return (
-    <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3">
-      <Stat icon={Eye} label="Views" value={compactCount(t.views)} hint={`${t.posts} ${t.posts === 1 ? 'post' : 'posts'}`} />
-      <Stat icon={Heart} label="Likes" value={compactCount(t.likes)} />
-      <Stat icon={MessageCircle} label="Comments" value={compactCount(t.comments)} />
-      {countsOnly ? (
-        <Stat icon={MessageSquareReply} label="Needs reply" value="—" hint="Reply in the TikTok app" />
-      ) : (
-        <Stat icon={MessageSquareReply} label="Needs reply" value={String(t.unanswered)} hint={t.unanswered ? 'Show them' : 'All caught up'} tone={t.unanswered ? 'warning' : 'default'} onClick={t.unanswered ? onNeedsReply : undefined} />
-      )}
-    </div>
-  )
-}
-
-function Stat({ icon: Icon, label, value, hint, tone = 'default', onClick }: { icon: LucideIcon; label: string; value: string; hint?: string; tone?: 'default' | 'warning'; onClick?: () => void }) {
-  const Comp = onClick ? 'button' : 'div'
-  return (
-    <Comp
-      type={onClick ? 'button' : undefined}
-      onClick={onClick}
-      className={cn(
-        'flex min-w-0 flex-col gap-1 rounded-xl border px-4 py-3.5 text-left shadow-xs',
-        tone === 'warning' ? 'border-warning bg-warning-subtle' : 'bg-card',
-        onClick && 'cursor-pointer transition-colors outline-none hover:brightness-[0.98] focus-visible:ring-[3px] focus-visible:ring-ring/50',
-      )}
-    >
-      <span className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-body-sm font-medium text-muted-foreground">{label}</span>
-        <Icon aria-hidden className={cn('size-4', tone === 'warning' ? 'text-warning' : 'text-tertiary')} />
-      </span>
-      <span className="text-metric text-foreground tabular-nums">{value}</span>
-      {hint && <span className={cn('truncate text-caption', onClick ? 'font-medium text-warning-text' : 'text-tertiary')}>{hint}</span>}
-    </Comp>
+    <StatStrip
+      layout="grid-cols-2 md:grid-cols-4"
+      items={[
+        { label: 'Views', value: compactCount(t.views), note: `${t.posts} ${t.posts === 1 ? 'post' : 'posts'}` },
+        { label: 'Likes', value: compactCount(t.likes) },
+        { label: 'Comments', value: compactCount(t.comments) },
+        countsOnly
+          ? { label: 'Needs reply', value: '—', note: 'Reply in the TikTok app' }
+          : {
+              label: 'Needs reply',
+              value: String(t.unanswered),
+              delta: t.unanswered ? 'Show them' : undefined,
+              note: t.unanswered ? undefined : 'All caught up',
+              tone: t.unanswered ? 'warning' : 'default',
+              onClick: t.unanswered ? onNeedsReply : undefined,
+            },
+      ]}
+    />
   )
 }
 

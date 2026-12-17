@@ -1,13 +1,11 @@
 import { useIsMutating, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { Activity, Eye, Heart, MessageCircle, Send, Share2, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Topbar } from '@/components/layout/topbar'
-import { MetricCard } from '@/components/metric-card'
+import { StatStrip } from '@/components/stat-strip'
 import { PageContent, PageHeader } from '@/components/page'
 import { appNow } from '@/lib/clock'
 import { PLATFORM_LABEL } from '@/lib/types'
-import { cn } from '@/lib/utils'
 import { accountLabel, analyticsQueryOptions, resolveFilters, useAnalyticsMeta, type AnalyticsData, type SortKey } from './api'
 import { PerformanceByPlatformCard, PlatformComparisonCard, TopContentCard } from './breakdowns'
 import { EngagementOverTimeCard, PublishingFrequencyCard, ViewsOverTimeCard } from './charts'
@@ -81,27 +79,26 @@ export function AnalyticsPage() {
 
 /* ── KPI row ───────────────────────────────────────────────────────── */
 
-const metricsGrid = 'grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3 xl:flex'
-const metricCell = 'px-3.5 max-md:last:col-span-2 xl:flex-1 [&_p.truncate]:-mr-4'
-
 function MetricsRow({ data }: { data: AnalyticsData }) {
   const m = data.metrics
   const pct = (d: number | null) => (d === null ? '—' : signedPct(d))
   const reachNote = data.reachExcludes.length ? `excl. ${data.reachExcludes.map((p) => PLATFORM_LABEL[p]).join(', ')}` : 'vs prev.'
+  const delta = (d: number | null, text: string) => ({ trend: trendOf(d), delta: text })
   return (
-    <div className={metricsGrid}>
-      <MetricCard className={metricCell} label="Views" icon={Eye} value={compact(m.views.value ?? 0)} trend={trendOf(m.views.delta)} delta={pct(m.views.delta)} compare="vs prev." />
-      {m.reach.value === null ? (
-        <MetricCard className={metricCell} label="Reach" icon={Users} value="N/A" trend="neutral" delta="—" compare="Not reported" />
-      ) : (
-        <MetricCard className={metricCell} label="Reach" icon={Users} value={compact(m.reach.value)} trend={trendOf(m.reach.delta)} delta={pct(m.reach.delta)} compare={reachNote} />
-      )}
-      <MetricCard className={metricCell} label="Likes" icon={Heart} value={compact(m.likes.value ?? 0)} trend={trendOf(m.likes.delta)} delta={pct(m.likes.delta)} compare="vs prev." />
-      <MetricCard className={metricCell} label="Comments" icon={MessageCircle} value={compact(m.comments.value ?? 0)} trend={trendOf(m.comments.delta)} delta={pct(m.comments.delta)} compare="vs prev." />
-      <MetricCard className={metricCell} label="Shares" icon={Share2} value={compact(m.shares.value ?? 0)} trend={trendOf(m.shares.delta)} delta={pct(m.shares.delta)} compare="vs prev." />
-      <MetricCard className={metricCell} label="Eng. rate" icon={Activity} value={percent(m.engRate.value ?? 0)} trend={trendOf(m.engRate.delta)} delta={signedPt(m.engRate.delta ?? 0)} compare="vs prev." />
-      <MetricCard className={metricCell} label="Published" icon={Send} value={String(m.posts.value ?? 0)} trend={trendOf(m.posts.delta, 0)} delta={signedInt(m.posts.delta ?? 0)} compare="posts" />
-    </div>
+    <StatStrip
+      layout="grid-cols-2 md:grid-cols-4 xl:flex"
+      items={[
+        { label: 'Views', value: compact(m.views.value ?? 0), ...delta(m.views.delta, pct(m.views.delta)), note: 'vs prev.' },
+        m.reach.value === null
+          ? { label: 'Reach', value: 'N/A', note: 'Not reported' }
+          : { label: 'Reach', value: compact(m.reach.value), ...delta(m.reach.delta, pct(m.reach.delta)), note: reachNote },
+        { label: 'Likes', value: compact(m.likes.value ?? 0), ...delta(m.likes.delta, pct(m.likes.delta)), note: 'vs prev.' },
+        { label: 'Comments', value: compact(m.comments.value ?? 0), ...delta(m.comments.delta, pct(m.comments.delta)), note: 'vs prev.' },
+        { label: 'Shares', value: compact(m.shares.value ?? 0), ...delta(m.shares.delta, pct(m.shares.delta)), note: 'vs prev.' },
+        { label: 'Eng. rate', value: percent(m.engRate.value ?? 0), ...delta(m.engRate.delta, signedPt(m.engRate.delta ?? 0)), note: 'vs prev.' },
+        { label: 'Published', value: String(m.posts.value ?? 0), trend: trendOf(m.posts.delta, 0), delta: signedInt(m.posts.delta ?? 0), note: 'posts' },
+      ]}
+    />
   )
 }
 
@@ -116,9 +113,9 @@ export function AnalyticsPending() {
       <PageContent className="xl:gap-5">
         <AnalyticsHeader />
         <AnalyticsFilterBar now={now} />
-        <div className={metricsGrid} role="status" aria-label="Loading metrics">
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3 xl:flex" role="status" aria-label="Loading metrics">
           {Array.from({ length: 7 }, (_, i) => (
-            <MetricSkeleton key={i} className={cn(metricCell)} />
+            <MetricSkeleton key={i} className="xl:flex-1" />
           ))}
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
