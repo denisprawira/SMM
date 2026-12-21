@@ -28,7 +28,7 @@ export function EmptyState({ icon, title, description, action, variant = 'card',
     <div
       className={cn(
         'flex flex-col items-center gap-2.5 text-center',
-        variant === 'card' && 'rounded-xl border bg-card p-7 shadow-xs',
+        variant === 'card' && 'rounded-xl border bg-card p-7',
         className,
       )}
     >

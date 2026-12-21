@@ -1,13 +1,12 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { Activity, ArrowRight, Calendar, ChevronRight, CircleAlert, Eye, Heart, Plus, RefreshCw, Send, TriangleAlert } from 'lucide-react'
+import { ArrowRight, ChevronRight, CircleAlert, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { Topbar } from '@/components/layout/topbar'
-import { MetricCard } from '@/components/metric-card'
+import { StatStrip } from '@/components/stat-strip'
 import { PageContent } from '@/components/page'
 import { PlatformLogo, PlatformStack } from '@/components/platform-logo'
 import { SegmentedControl } from '@/components/segmented-control'
-import { StatusPill } from '@/components/status-pill'
 import { Thumbnail } from '@/components/thumbnail'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -168,43 +167,45 @@ function DesktopMetrics({ data, days, className }: { data: OverviewData; days: n
   const m = data.metrics
   const total = m.attention.failed + m.attention.reauth
   return (
-    <div className={cn('items-stretch gap-4', className)}>
-      <MetricCard className="flex-1" label="Published" icon={Send} value={String(m.published.value)} trend={trendOf(m.published.delta)} delta={signed(m.published.delta)} compare={`posts vs. prev. ${days} days`} />
-      <MetricCard className="flex-1" label="Scheduled" icon={Calendar} value={String(m.scheduled.value)} trend="neutral" delta="Next" compare={m.scheduled.nextLabel} />
-      <MetricCard
-        className="flex-1"
-        label="Needs attention"
-        icon={TriangleAlert}
-        value={String(total)}
-        trend="down"
-        delta={`${m.attention.failed} failed`}
-        compare={`${m.attention.reauth} need reauth`}
-        tone={total > 0 ? 'warning' : 'default'}
-      />
-      <MetricCard className="flex-1" label="Total views" icon={Eye} value={m.views.value} trend={trendOf(m.views.deltaPct)} delta={pct(m.views.deltaPct)} compare={`vs. prev. ${days} days`} />
-      <MetricCard className="flex-1" label="Total engagement" icon={Heart} value={m.engagement.value} trend={trendOf(m.engagement.deltaPct)} delta={pct(m.engagement.deltaPct)} compare={`vs. prev. ${days} days`} />
-    </div>
+    <StatStrip
+      className={className}
+      items={[
+        { label: 'Published', value: String(m.published.value), trend: trendOf(m.published.delta), delta: signed(m.published.delta), note: `posts vs. prev. ${days} days` },
+        { label: 'Scheduled', value: String(m.scheduled.value), delta: 'Next', note: m.scheduled.nextLabel },
+        { label: 'Needs attention', value: String(total), delta: `${m.attention.failed} failed`, note: `· ${m.attention.reauth} need reauth`, tone: total > 0 ? 'warning' : 'default' },
+        { label: 'Total views', value: m.views.value, trend: trendOf(m.views.deltaPct), delta: pct(m.views.deltaPct), note: `vs. prev. ${days} days` },
+        { label: 'Total engagement', value: m.engagement.value, trend: trendOf(m.engagement.deltaPct), delta: pct(m.engagement.deltaPct), note: `vs. prev. ${days} days` },
+      ]}
+    />
   )
 }
 
 function TabletMetrics({ data, className }: { data: OverviewData; className?: string }) {
   const m = data.metrics
-  const card = 'w-[298px]'
+  const total = m.attention.failed + m.attention.reauth
   return (
-    <div className={cn('flex-wrap gap-3', className)}>
-      <MetricCard className={card} label="Published" icon={Send} value={String(m.published.value)} trend={trendOf(m.published.delta)} delta={signed(m.published.delta)} compare="posts" />
-      <MetricCard className={card} label="Scheduled" icon={Calendar} value={String(m.scheduled.value)} trend="neutral" delta="Next" compare={m.scheduled.nextAt} />
-      <MetricCard className={card} label="Needs attention" icon={TriangleAlert} value={String(m.attention.failed + m.attention.reauth)} trend="down" delta={`${m.attention.failed} failed`} compare={`${m.attention.reauth} reauth`} />
-      <MetricCard className={card} label="Total views" icon={Eye} value={m.views.value} trend={trendOf(m.views.deltaPct)} delta={pct(m.views.deltaPct)} compare="vs prev." />
-      <MetricCard className={card} label="Engagement" icon={Heart} value={m.engagement.value} trend={trendOf(m.engagement.deltaPct)} delta={pct(m.engagement.deltaPct)} compare="vs prev." />
-      <MetricCard className={card} label="Eng. rate" icon={Activity} value={`${m.engagementRate.value}%`} trend={trendOf(m.engagementRate.deltaPt)} delta={`${signed(m.engagementRate.deltaPt)} pt`} compare="vs prev." />
+    <div className={cn('flex-col gap-3', className)}>
+      <StatStrip
+        items={[
+          { label: 'Published', value: String(m.published.value), trend: trendOf(m.published.delta), delta: signed(m.published.delta), note: 'posts' },
+          { label: 'Scheduled', value: String(m.scheduled.value), delta: 'Next', note: m.scheduled.nextAt },
+          { label: 'Needs attention', value: String(total), delta: `${m.attention.failed} failed`, note: `${m.attention.reauth} reauth`, tone: total > 0 ? 'warning' : 'default' },
+        ]}
+      />
+      <StatStrip
+        items={[
+          { label: 'Total views', value: m.views.value, trend: trendOf(m.views.deltaPct), delta: pct(m.views.deltaPct), note: 'vs prev.' },
+          { label: 'Engagement', value: m.engagement.value, trend: trendOf(m.engagement.deltaPct), delta: pct(m.engagement.deltaPct), note: 'vs prev.' },
+          { label: 'Eng. rate', value: `${m.engagementRate.value}%`, trend: trendOf(m.engagementRate.deltaPt), delta: `${signed(m.engagementRate.deltaPt)} pt`, note: 'vs prev.' },
+        ]}
+      />
     </div>
   )
 }
 
 function CompactMetric({ label, value, note, positive }: { label: string; value: string; note: string; positive?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-xl border bg-card p-3.5 shadow-xs">
+    <div className="flex min-w-0 flex-col gap-1 rounded-xl border bg-card p-3.5">
       <p className="text-caption font-medium text-muted-foreground">{label}</p>
       <p className="text-h1 whitespace-nowrap text-foreground">{value}</p>
       <p className={cn('truncate text-caption font-medium', positive ? 'text-success-text' : 'text-tertiary')}>{note}</p>
@@ -422,13 +423,13 @@ function AttentionListCompact({ items, className }: { items: AttentionItem[]; cl
 function PostRow({ post, meta, published }: { post: OverviewData['upcoming'][number]; meta: string; published?: boolean }) {
   return (
     <div className="flex items-center gap-3 border-t px-5 py-2.5">
-      <Thumbnail tone={post.tone} ratio={1} className="size-11 rounded-md" />
+      <Thumbnail tone={post.tone} ratio={1} className="size-9 rounded-md" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="truncate text-body-sm font-medium text-foreground">{post.title}</p>
         <p className="truncate text-caption text-tertiary">{meta}</p>
       </div>
-      <PlatformStack platforms={post.platforms} size={20} />
-      <StatusPill status={published ? 'published' : 'scheduled'} />
+      <PlatformStack platforms={post.platforms} size={18} />
+      <span className="sr-only">{published ? 'Published' : 'Scheduled'}</span>
     </div>
   )
 }

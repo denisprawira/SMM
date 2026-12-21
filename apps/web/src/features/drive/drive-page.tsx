@@ -35,7 +35,21 @@ export function DrivePage() {
         ]}
       />
       <PageContent>
-        <PageHeader title="Google Drive" description="Relay reads media directly from your Google Drive. Files are never copied to or stored on Relay servers." />
+        <PageHeader
+          eyebrow={
+            <>
+              <Link to="/settings" className="transition-colors hover:text-muted-foreground">
+                Settings
+              </Link>
+              <span aria-hidden>›</span>
+              <Link to="/settings/integrations" className="transition-colors hover:text-muted-foreground">
+                Integrations
+              </Link>
+            </>
+          }
+          title="Google Drive"
+          description="Relay reads media directly from your Google Drive. Files are never copied to or stored on Relay servers."
+        />
 
         {!drive.connected && (
           <Banner

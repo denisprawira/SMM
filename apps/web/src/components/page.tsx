@@ -13,10 +13,24 @@ export function PageContent({ className, children }: { className?: string; child
  * Figma "Page header": H1 title + Body/Default secondary description on the
  * left, filters/actions bottom-aligned on the right.
  */
-export function PageHeader({ title, description, actions, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; className?: string }) {
+export function PageHeader({
+  title,
+  description,
+  actions,
+  eyebrow,
+  className,
+}: {
+  title: ReactNode
+  description?: ReactNode
+  actions?: ReactNode
+  /** Small trail above the title on nested pages (e.g. Settings › Integrations); replaces the old breadcrumb bar. */
+  eyebrow?: ReactNode
+  className?: string
+}) {
   return (
     <div className={cn('flex flex-col gap-3 md:flex-row md:items-end md:gap-3', className)}>
       <div className="flex min-w-0 flex-col gap-1">
+        {eyebrow && <div className="hidden items-center gap-1 text-caption font-medium text-tertiary md:flex">{eyebrow}</div>}
         <h1 className="text-h2 text-foreground md:text-h1">{title}</h1>
         {description && <p className="text-body text-muted-foreground">{description}</p>}
       </div>

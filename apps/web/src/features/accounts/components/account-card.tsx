@@ -1,11 +1,9 @@
 import { Copy, Ellipsis, ExternalLink, Link as LinkIcon, LoaderCircle, LogOut, RefreshCw, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { PlatformLogo } from '@/components/platform-logo'
 import { StatusPill } from '@/components/status-pill'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PLATFORM_LABEL } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -20,7 +18,7 @@ const PROFILE_URL: Record<SocialAccount['platform'], (handle: string) => string>
   youtube: (h) => `https://www.youtube.com/${h}`,
 }
 
-/** Figma 05 "Account/…" card: identity, status pill, details, action footer. */
+/** Figma v2 05 account row: identity · status · last sync · audience · fix action, with the full action menu. */
 export function AccountCard({ account }: { account: SocialAccount }) {
   const [confirm, setConfirm] = useState<ConfirmKind | null>(null)
   const reconnect = useReconnectAccounts()
@@ -39,22 +37,50 @@ export function AccountCard({ account }: { account: SocialAccount }) {
   }
 
   return (
-    <Card>
-      <div className="flex items-center gap-3 px-4 pt-4 pb-3">
-        <div className="relative size-10 shrink-0">
-          <Avatar size="lg" className={cn(disconnected && 'opacity-50')}>
-            <AvatarFallback className={AVATAR_TONE[account.platform]}>{account.initials}</AvatarFallback>
-          </Avatar>
-          {/* 16px mark with a 2px surface ring (Figma "Platform Logo" at 28,28). */}
-          <PlatformLogo platform={account.platform} size={20} stacked className="absolute top-[26px] left-[26px]" />
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-4 py-2.5 md:flex-nowrap">
+      <Avatar className={cn('shrink-0', disconnected && 'opacity-50')}>
+        <AvatarFallback className={AVATAR_TONE[account.platform]}>{account.initials}</AvatarFallback>
+      </Avatar>
+      <div className="flex min-w-0 flex-1 flex-col md:w-60 md:flex-none">
+        <p className={cn('truncate text-body-sm font-medium', disconnected ? 'text-muted-foreground' : 'text-foreground')}>{account.name}</p>
+        <p className="truncate text-caption text-tertiary">
+          {account.handle} · {account.accountType}
+        </p>
+      </div>
+      <div className="order-last flex w-full items-center gap-3 pl-11 md:order-none md:contents">
+        <div className="md:w-44 md:shrink-0">
+          <StatusPill status={account.status} label={account.status === 'reauth' ? 'Reauth required' : undefined} />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-px">
-          <p className={cn('truncate text-body font-medium', disconnected ? 'text-muted-foreground' : 'text-foreground')}>{account.name}</p>
-          <p className="truncate text-caption text-tertiary">{account.handle}</p>
-        </div>
+        <p className={cn('truncate text-caption md:w-40 md:shrink-0', account.lastSyncWarning ? 'text-warning-text' : 'text-muted-foreground')} title="Last sync">
+          {account.lastSync}
+        </p>
+        <p className="hidden truncate text-caption text-muted-foreground lg:block lg:w-32 lg:shrink-0" title="Audience">
+          {account.audience}
+        </p>
+      </div>
+      <div className="hidden flex-1 md:block" />
+      <div className="flex shrink-0 items-center gap-1">
+        {pendingNew ? (
+          <>
+            <p className="hidden truncate text-caption text-tertiary xl:block">Finish sign-in in the {platform} window</p>
+            <Button variant="ghost" size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate(account)}>
+              Cancel
+            </Button>
+          </>
+        ) : account.reconnecting ? (
+          <Button variant="ghost" size="sm" disabled>
+            <LoaderCircle className="animate-spin" />
+            Reconnecting…
+          </Button>
+        ) : account.status === 'reauth' || disconnected ? (
+          <Button variant={account.status === 'reauth' ? 'default' : 'outline'} size="sm" onClick={() => reconnect.mutate([account])}>
+            {disconnected ? <LinkIcon /> : <RefreshCw />}
+            Reconnect
+          </Button>
+        ) : null}
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={`More actions for ${account.name}`} className="text-tertiary">
+            <Button variant="ghost" size="icon-sm" aria-label={`More actions for ${account.name}`} className="text-tertiary">
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
@@ -106,70 +132,7 @@ export function AccountCard({ account }: { account: SocialAccount }) {
         </DropdownMenu>
       </div>
 
-      <div className="flex px-4">
-        <StatusPill status={account.status} />
-      </div>
-
-      <dl className="flex flex-col gap-1.5 px-4 pt-3 pb-3.5 text-caption">
-        <DetailRow label="Account type" value={account.accountType} />
-        <DetailRow label="Last sync" value={account.lastSync} warning={account.lastSyncWarning} />
-        <DetailRow label="Audience" value={account.audience} />
-      </dl>
-
-      <div className="mt-auto flex items-center gap-2 border-t bg-canvas px-3 py-2.5">
-        {pendingNew ? (
-          <>
-            <Button variant="ghost" size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate(account)}>
-              <X />
-              Cancel
-            </Button>
-            <div className="flex-1" />
-            <p className="truncate text-caption text-tertiary">Finish sign-in in the {platform} window</p>
-          </>
-        ) : account.reconnecting ? (
-          <>
-            <Button variant="ghost" size="sm" disabled>
-              <LoaderCircle className="animate-spin" />
-              Reconnecting…
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button
-              variant={account.status === 'reauth' ? 'default' : disconnected ? 'outline' : 'ghost'}
-              size="sm"
-              onClick={() => reconnect.mutate([account])}
-            >
-              {disconnected ? <LinkIcon /> : <RefreshCw />}
-              Reconnect
-            </Button>
-            <div className="flex-1" />
-            {disconnected ? (
-              <Button variant="ghost" size="sm" onClick={() => setConfirm('remove')}>
-                <Trash2 />
-                Remove
-              </Button>
-            ) : (
-              <Button variant="ghost" size="sm" onClick={() => setConfirm('disconnect')}>
-                <LogOut />
-                Disconnect
-              </Button>
-            )}
-          </>
-        )}
-      </div>
-
       <ConfirmAccountDialog account={account} kind={confirm} onOpenChange={(open) => !open && setConfirm(null)} />
-    </Card>
-  )
-}
-
-function DetailRow({ label, value, warning }: { label: string; value: string; warning?: boolean }) {
-  return (
-    <div className="flex items-center gap-2">
-      <dt className="shrink-0 text-tertiary">{label}</dt>
-      <div className="flex-1" />
-      <dd className={cn('truncate text-right font-medium', warning ? 'text-warning-text' : 'text-foreground')}>{value}</dd>
     </div>
   )
 }
