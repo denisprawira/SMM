@@ -4,8 +4,9 @@ import { cn } from "@/lib/utils"
 import { Slot } from "radix-ui"
 
 /**
- * Figma "Button" (7:44). Variant map: Primary → default, Secondary → outline,
- * Ghost → ghost, Destructive → destructive. Size map: md → default (36px),
+ * Figma "Button" (7:44). Variant map: Primary → default, Secondary → outline (tinted accent, so actions stand out
+ * from white surfaces), Ghost → ghost, Destructive → destructive (soft: danger-soft). `neutral` keeps the white
+ * bordered look for controls that act as fields or cards (date fields, filters, folder tiles). Size map: md → default (36px),
  * sm → sm (30px). Icon buttons (Figma "IconButton/…"): outline + icon (32px).
  */
 const buttonVariants = cva(
@@ -17,7 +18,11 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-white hover:bg-danger-text focus-visible:ring-destructive/20",
         outline:
-          "border bg-background text-foreground shadow-xs hover:bg-subtle aria-expanded:bg-subtle",
+          "border border-primary/20 bg-primary-subtle text-primary-text hover:border-primary/30 hover:bg-primary/15 aria-expanded:bg-primary/15",
+        neutral:
+          "border bg-background text-foreground hover:bg-subtle aria-expanded:bg-subtle",
+        "danger-soft":
+          "border border-danger/20 bg-danger-subtle text-danger-text hover:border-danger/30 hover:bg-danger/15 focus-visible:ring-destructive/20",
         secondary: "bg-subtle text-foreground hover:bg-muted",
         ghost:
           "text-muted-foreground hover:bg-subtle hover:text-foreground aria-expanded:bg-subtle aria-expanded:text-foreground",
