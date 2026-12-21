@@ -138,7 +138,7 @@ export class InsightsSyncService {
   private async store(workspaceId: string, account: Account, batch: RichInsightsBatch) {
     const daily = mergeDaily(batch.daily.filter((d) => d.accountId === account.id))
     const posts = batch.posts.filter((p) => p.accountId === account.id)
-    if (batch.coveredFrom) await this.markRemoved(workspaceId, account, posts.map((p) => p.externalPostId), batch.coveredFrom)
+    if (batch.coveredFrom) await this.markRemoved(workspaceId, account, batch.listed ?? posts.map((p) => p.externalPostId), batch.coveredFrom)
     if (!daily.length && !posts.length) return
 
     if (daily.length) {

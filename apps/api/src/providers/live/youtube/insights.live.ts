@@ -1,5 +1,5 @@
 import type { Platform } from '@smm/shared'
-import { contentLookbackStart, count, listingCoveredFrom, utcDay, type InsightsDailyRow, type InsightsPostRow, type RichInsightsBatch } from '../../../modules/analytics/insights-batch.js'
+import { contentLookbackStart, count, keptPosts, listingCoveredFrom, utcDay, type InsightsDailyRow, type InsightsPostRow, type RichInsightsBatch } from '../../../modules/analytics/insights-batch.js'
 import { ProviderError } from '../../provider-errors.js'
 import type { AccountCreds, InsightsProvider, ProviderDeps } from '../../provider.types.js'
 import { httpJson } from '../http.js'
@@ -66,9 +66,9 @@ export class YouTubeInsightsProvider implements InsightsProvider {
 
     const from = contentLookbackStart(since, today)
     const uploads = await this.uploadsPlaylist(account, auth)
-    const ids: string[] = []
+    const listed: { id: string; publishedOn: string }[] = []
     let pageToken: string | undefined
-    let complete = false
+    let ended = !uploads
     for (let page = 0; uploads && page < MAX_UPLOAD_PAGES; page++) {
       const q = new URLSearchParams({ part: 'contentDetails', playlistId: uploads, maxResults: '50', ...(pageToken ? { pageToken } : {}) })
       const res = await httpJson<PlaylistItems>(`${DATA_API}/playlistItems?${q}`, auth)
@@ -77,20 +77,28 @@ export class YouTubeInsightsProvider implements InsightsProvider {
         const id = it.contentDetails?.videoId
         const at = it.contentDetails?.videoPublishedAt
         if (!id || !at) continue
+        listed.push({ id, publishedOn: utcDay(at) })
         if (utcDay(at) < from) older = true
-        else ids.push(id)
       }
       pageToken = res.nextPageToken
-      complete = older || !pageToken
-      if (complete) break
+      ended = !pageToken
+      if (ended || older) break
     }
+    const ids = keptPosts(listed, from, today).map((l) => l.id)
     const posts: InsightsPostRow[] = []
     for (let i = 0; i < ids.length; i += 50) {
       const q = new URLSearchParams({ part: 'snippet,statistics', id: ids.slice(i, i + 50).join(','), maxResults: '50' })
       posts.push(...youtubePostsFromVideos(account.id, await httpJson<Videos>(`${DATA_API}/videos?${q}`, auth)))
     }
-    // A deleted upload is gone from the playlist or from `videos.list`: either way it is not in `posts`.
-    return { daily, posts, coveredFrom: listingCoveredFrom(from, posts, complete) }
+    // A deleted upload is gone from the playlist or from `videos.list`: either way it is not listed.
+    const found = new Set(posts.map((p) => p.externalPostId))
+    const asked = new Set(ids)
+    return {
+      daily,
+      posts,
+      coveredFrom: listingCoveredFrom(listed.map((l) => l.publishedOn), ended),
+      listed: listed.filter((l) => !asked.has(l.id) || found.has(l.id)).map((l) => l.id),
+    }
   }
 
   /** The uploads playlist saved by the profile sync, else `channels.list part=contentDetails`. */

@@ -4,7 +4,7 @@ import { TikTokInsightsProvider } from '../../providers/live/tiktok/insights.liv
 import { YouTubeInsightsProvider } from '../../providers/live/youtube/insights.live.js'
 import { ProviderError } from '../../providers/provider-errors.js'
 import type { AccountCreds, ProviderDeps } from '../../providers/provider.types.js'
-import { contentLookbackStart, dailyFromPosts, listingCoveredFrom, mergeDaily, type InsightsPostRow } from './insights-batch.js'
+import { contentLookbackStart, dailyFromPosts, keptPosts, LISTING_START, listingCoveredFrom, mergeDaily, RECENT_POSTS_KEPT, type InsightsPostRow } from './insights-batch.js'
 import { isGraphObjectMissing } from '../../providers/live/meta/insights.live.js'
 
 const TODAY = '2025-11-21'
@@ -59,10 +59,23 @@ describe('insights batch helpers', () => {
     expect(contentLookbackStart('2025-05-26', TODAY)).toBe('2025-05-26')
   })
 
-  it('listingCoveredFrom: the whole range when complete, else the day after the oldest row of a capped listing', () => {
-    expect(listingCoveredFrom('2025-08-24', [], true)).toBe('2025-08-24')
-    expect(listingCoveredFrom('2025-08-24', [post('2025-11-20', 1), post('2025-10-02', 2)], false)).toBe('2025-10-03')
-    expect(listingCoveredFrom('2025-08-24', [], false)).toBeUndefined()
+  it('listingCoveredFrom: everything when the listing ended, else the day after its oldest row', () => {
+    expect(listingCoveredFrom([], true)).toBe(LISTING_START)
+    expect(listingCoveredFrom(['2025-11-20', '2025-10-02'], true)).toBe(LISTING_START)
+    expect(listingCoveredFrom(['2025-11-20', '2025-10-02'], false)).toBe('2025-10-03')
+    expect(listingCoveredFrom([], false)).toBeUndefined()
+  })
+
+  it('keptPosts: every post of the range plus the newest ones overall, newest first, none after today', () => {
+    const old = Array.from({ length: RECENT_POSTS_KEPT + 5 }, (_, i) => post(`2024-0${1 + (i % 9)}-${String(10 + i).padStart(2, '0')}`, i))
+    const recent = [post('2025-09-01', 1), post('2025-11-20', 2)]
+    const kept = keptPosts([...old, ...recent, post('2025-11-22', 3)], '2025-08-24', TODAY)
+    expect(kept).toHaveLength(RECENT_POSTS_KEPT)
+    expect(kept.slice(0, 2).map((p) => p.publishedOn)).toEqual(['2025-11-20', '2025-09-01'])
+    expect(kept.map((p) => p.publishedOn)).toEqual([...kept.map((p) => p.publishedOn)].sort().reverse())
+    // A busy account keeps its whole range even past the count.
+    const busy = Array.from({ length: 30 }, (_, i) => post(`2025-10-${String(1 + i).padStart(2, '0')}`, i))
+    expect(keptPosts([...busy, post('2024-01-01', 9)], '2025-08-24', TODAY)).toHaveLength(30)
   })
 
   it('isGraphObjectMissing: only Graph 100/33 (deleted object), not other 100s', () => {
@@ -125,7 +138,10 @@ describe('YouTubeInsightsProvider (live)', () => {
     expect(calls.map((c) => new Headers(c.init?.headers).get('authorization'))).toEqual(calls.map(() => 'Bearer tok'))
     // Paging stopped at the first upload older than the lookback.
     expect(calls.filter((c) => c.url.includes('playlistItems'))).toHaveLength(1)
-    expect(new URL(calls.at(-1)!.url).searchParams.get('id')).toBe('v_new')
+    expect(new URL(calls.at(-1)!.url).searchParams.get('id')).toBe('v_new,v_old')
+    // `v_old` is kept (one of the newest uploads) but `videos.list` no longer returns it: not listed, so it is hidden.
+    expect(batch.listed).toEqual(['v_new'])
+    expect(batch.coveredFrom).toBe('2025-01-03')
   })
 
   it('a 401 from Google means the account must reconnect', async () => {
@@ -149,8 +165,13 @@ describe('TikTokInsightsProvider (live)', () => {
     })
     const batch = await new TikTokInsightsProvider('tiktok', deps).sync(creds(), '2025-11-18')
     expect(page).toBe(2)
-    expect(batch.coveredFrom).toBe('2025-08-24')
-    expect(batch.posts).toEqual([{ externalPostId: 't1', accountId: 'acc_live', publishedOn: '2025-11-20', title: 'Fabric care', views: 1000, likes: 80, comments: 6, shares: 4, saves: null, reach: null }])
+    expect(batch.coveredFrom).toBe('2025-01-02')
+    expect(batch.listed).toEqual(['t1', 't0'])
+    expect(batch.posts.map((p) => [p.externalPostId, p.publishedOn, p.views])).toEqual([
+      ['t1', '2025-11-20', 1000],
+      ['t0', '2025-01-01', 5],
+    ])
+    expect(batch.posts[0]).toEqual({ externalPostId: 't1', accountId: 'acc_live', publishedOn: '2025-11-20', title: 'Fabric care', views: 1000, likes: 80, comments: 6, shares: 4, saves: null, reach: null })
     expect(batch.daily).toHaveLength(90)
     expect(batch.daily.find((d) => d.date === '2025-11-20')).toMatchObject({ views: 1000, engagements: 90, published: 1 })
   })
@@ -171,18 +192,20 @@ describe('MetaInsightsProvider (live)', () => {
     const batch = await new MetaInsightsProvider('instagram', deps).sync(creds({ platform: 'instagram', externalId: 'ig_1' }), '2025-11-18')
     expect(batch.posts).toEqual([{ externalPostId: 'm1', accountId: 'acc_live', publishedOn: '2025-11-19', title: 'Night shoot', views: 700, likes: 50, comments: 3, shares: null, saves: 9, reach: 500 }])
     expect(calls.some((c) => c.url.startsWith('https://graph.facebook.com/v24.0/ig_1/media?'))).toBe(true)
-    // One page, no `paging.next`: the listing is complete, so a stored post missing from it was deleted.
-    expect(batch.coveredFrom).toBe('2025-08-24')
+    // One page, no `paging.next`: the listing is the whole account, so a stored post missing from it was deleted.
+    expect(batch.coveredFrom).toBe(LISTING_START)
   })
 
   it('Facebook: published posts + post insights; an expired token (190) means reconnect', async () => {
-    mockFetch([
+    const calls = mockFetch([
       { match: /\/page_1\/published_posts/, body: { data: [{ id: 'page_1_9', message: 'Store opening', created_time: '2025-11-18T16:00:00+0000', shares: { count: 4 }, reactions: { summary: { total_count: 60 } }, comments: { summary: { total_count: 5 } } }] } },
       { match: /\/page_1_9\/insights/, body: { data: [{ name: 'post_media_view', values: [{ value: 2400 }] }, { name: 'post_total_media_view_unique', values: [{ value: 1800 }] }] } },
     ])
     const batch = await new MetaInsightsProvider('facebook', deps).sync(creds({ platform: 'facebook', externalId: 'page_1' }), '2025-11-18')
     expect(batch.posts).toEqual([{ externalPostId: 'page_1_9', accountId: 'acc_live', publishedOn: '2025-11-18', title: 'Store opening', views: 2400, likes: 60, comments: 5, shares: 4, saves: null, reach: 1800 }])
     expect(batch.daily.find((d) => d.date === '2025-11-18')).toMatchObject({ views: 2400, engagements: 69, published: 1, reach: 1800 })
+    // No `since`: the newest posts are read even when older than the range.
+    expect(new URL(calls[0]!.url).searchParams.has('since')).toBe(false)
 
     vi.restoreAllMocks()
     mockFetch([{ match: /published_posts/, status: 400, body: { error: { message: 'Error validating access token', code: 190 } } }])
