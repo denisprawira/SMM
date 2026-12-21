@@ -135,7 +135,7 @@ function DateRangePicker({
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
-        <Button variant="outline" aria-label="Date range" className="w-full justify-between pr-2.5 pl-3 font-normal md:w-auto">
+        <Button variant="neutral" aria-label="Date range" className="w-full justify-between pr-2.5 pl-3 font-normal md:w-auto">
           {rangeLabel(from, to)}
           <ChevronDown className="text-muted-foreground" />
         </Button>

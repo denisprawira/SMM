@@ -47,7 +47,7 @@ export function SignInPage({ redirect, error }: { redirect?: string; error?: str
             </a>
           </Button>
           {health.data?.providerMode === 'sandbox' && (
-            <Button asChild size="lg" variant="outline" className="w-full">
+            <Button asChild size="lg" variant="neutral" className="w-full">
               <a href={`/api/auth/dev-login?${params}`}>
                 <UserRound aria-hidden />
                 Continue as Maya Rahman

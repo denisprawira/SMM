@@ -266,6 +266,16 @@ export function useDeleteLocalMedia() {
   })
 }
 
+/** Rename a device upload (the name shown in Relay; the stored file keeps its key). */
+export function useRenameLocalMedia() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => apiRequest<LibraryFile>(`/api/local-media/${encodeURIComponent(id)}`, { method: 'PATCH', json: { name } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: driveFilesQueryOptions.queryKey }),
+    onError: () => toast.error('Couldn’t rename upload', { description: 'Please try again.' }),
+  })
+}
+
 /** Reconnect an account needing reauthorization; the account API owns OAuth popup handling. */
 export function useReconnectAccount() {
   const queryClient = useQueryClient()

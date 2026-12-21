@@ -1,6 +1,8 @@
+import { roleAtLeast } from '@smm/shared'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, Link, Outlet, useNavigate } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, CircleCheck, ExternalLink, Eye, Folder, Image, RefreshCw, Send, Video, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleCheck, ExternalLink, Eye, Folder, FolderPlus, Image, LockOpen, RefreshCw, Send, Video, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { useMemo, useState } from 'react'
 import { GoogleDriveLogo } from '@/components/brand'
 import { EmptyState } from '@/components/empty-state'
@@ -14,8 +16,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { driveQueryOptions, fileTotal, syncedAgo, useSyncDrive, type DriveFile, type DriveState } from '@/features/drive/api'
+import { driveQueryOptions, fileTotal, syncedAgo, useConnectDrive, useCreateDriveFolder, useSyncDrive, type DriveFile, type DriveState } from '@/features/drive/api'
 import { ChangeFolderDialog } from '@/features/drive/components/change-folder-dialog'
+import { MediaActions, TrashSelectedButton } from '@/features/drive/components/media-actions'
+import { NameDialog } from '@/features/drive/components/name-dialog'
+import { useSession } from '@/features/session/api'
 import { driveFileUrl, formatCount, formatDuration, formatShortDate, formatSize, formatTotal } from '@/features/drive/format'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { cn } from '@/lib/utils'
@@ -82,6 +87,13 @@ function ConnectedLibrary({
   const { data: files } = useSuspenseQuery(libraryFilesQueryOptions(drive.folderId))
   const results = useMemo(() => filterFiles(files, search), [files, search])
   const selection = useLibrarySelection()
+  const session = useSession()
+  // Renaming, trashing and new folders need edit access to the Drive (full scope) and the editor role.
+  const canEditDrive = drive.canEdit && roleAtLeast(session.role, 'editor')
+  const onRemoved = (id: string) => {
+    if (selection.ids.includes(id)) selection.toggle(id)
+  }
+  const onTrashed = (ids: string[]) => selection.set(selection.ids.filter((id) => !ids.includes(id)))
   const isMobile = useMediaQuery('(max-width: 767px)')
   const [folderOpen, setFolderOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -111,7 +123,14 @@ function ConnectedLibrary({
   const grid = (
     <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-x-3.5 md:gap-y-4 lg:grid-cols-4 xl:grid-cols-5">
       {results.map((file) => (
-        <FileCard key={file.id} file={file} selected={selection.ids.includes(file.id)} onToggle={() => selection.toggle(file.id)} square={isMobile} />
+        <FileCard
+          key={file.id}
+          file={file}
+          selected={selection.ids.includes(file.id)}
+          onToggle={() => selection.toggle(file.id)}
+          square={isMobile}
+          actions={<MediaActions file={file} canEditDrive={canEditDrive} onRemoved={onRemoved} appearance="overlay" />}
+        />
       ))}
     </div>
   )
@@ -140,7 +159,7 @@ function ConnectedLibrary({
         }
       />
 
-      <DriveSourceBar drive={drive} onChangeFolder={() => setFolderOpen(true)} />
+      <DriveSourceBar drive={drive} canEditDrive={canEditDrive} canAllowEditing={!drive.canEdit && roleAtLeast(session.role, 'admin')} onChangeFolder={() => setFolderOpen(true)} />
       <MobileDriveChip drive={drive} onChangeFolder={() => setFolderOpen(true)} />
 
       {/* Desktop / tablet toolbar */}
@@ -187,6 +206,7 @@ function ConnectedLibrary({
           onClear={selection.clear}
           onPreview={() => setPreviewOpen(true)}
           onCreate={createPost}
+          trash={<TrashSelectedButton ids={selected.map((f) => f.id)} canEditDrive={canEditDrive} onTrashed={onTrashed} />}
         />
       )}
 
@@ -205,7 +225,7 @@ function ConnectedLibrary({
         <NoResults query={search.q} onClear={clearSearch} />
       ) : view === 'list' ? (
         <>
-          <FileTable files={results} selectedIds={selection.ids} onToggle={selection.toggle} className="hidden md:block" />
+          <FileTable files={results} selectedIds={selection.ids} onToggle={selection.toggle} canEditDrive={canEditDrive} onRemoved={onRemoved} className="hidden md:block" />
           <div className="md:hidden">{grid}</div>
         </>
       ) : (
@@ -219,6 +239,7 @@ function ConnectedLibrary({
           <Button variant="ghost" size="icon-sm" aria-label="Clear selection" onClick={selection.clear} className="text-white/70 hover:bg-white/10 hover:text-white">
             <X />
           </Button>
+          <TrashSelectedButton ids={selected.map((f) => f.id)} canEditDrive={canEditDrive} onTrashed={onTrashed} compact />
           <Button size="sm" onClick={createPost}>
             <Send />
             Create Post
@@ -253,25 +274,55 @@ function FilterSelect<T extends string>({ label, value, options, onChange }: { l
 }
 
 /** Figma "Drive source" (17:564): which Drive folder the Library mirrors, sync status, change / refresh. */
-function DriveSourceBar({ drive, onChangeFolder }: { drive: DriveState; onChangeFolder: () => void }) {
+function DriveSourceBar({ drive, canEditDrive, canAllowEditing, onChangeFolder }: { drive: DriveState; canEditDrive: boolean; canAllowEditing: boolean; onChangeFolder: () => void }) {
   const sync = useSyncDrive()
+  const createFolder = useCreateDriveFolder()
+  const connect = useConnectDrive({ notify: false })
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
+  // Drives connected before Relay asked for edit access stay read-only until reconnected with the full `drive` scope.
+  const allowEditing = () =>
+    connect.mutate(undefined, {
+      onSuccess: (d) =>
+        d.canEdit
+          ? toast.success('Editing allowed', { description: 'You can now rename and delete files and create folders.' })
+          : toast.info('Google Drive is still read-only', { description: 'On Google’s screen, allow Relay to see, edit, create and delete your Google Drive files.' }),
+    })
   return (
     <div className="hidden min-w-0 items-center gap-2.5 rounded-[10px] border bg-subtle px-3 py-2.5 md:flex">
       <GoogleDriveLogo size={18} />
       <span className="text-body-sm text-muted-foreground">Showing</span>
       <span className="min-w-0 truncate text-body-sm font-medium text-foreground">{drive.folder.path}</span>
-      <span className="hidden text-body-sm text-tertiary lg:inline">·</span>
-      <span className="hidden truncate text-body-sm text-muted-foreground lg:inline">{drive.email}</span>
       <span className="min-w-0 flex-1" />
       <CircleCheck aria-hidden className="size-3.5 shrink-0 text-success" />
       <span className="text-caption whitespace-nowrap text-muted-foreground">{sync.isPending ? 'Syncing…' : `Synced ${syncedAgo(drive.lastSyncedAt)}`}</span>
-      <Button variant="ghost" size="sm" onClick={onChangeFolder}>
+      {canAllowEditing && (
+        <Button variant="outline" size="sm" onClick={allowEditing} disabled={connect.isPending} title="Reconnect Google Drive with edit access to rename and delete files and create folders">
+          <LockOpen />
+          Allow editing
+        </Button>
+      )}
+      {canEditDrive && (
+        <Button variant="outline" size="sm" onClick={() => setNewFolderOpen(true)}>
+          <FolderPlus />
+          New folder
+        </Button>
+      )}
+      <Button variant="outline" size="sm" onClick={onChangeFolder}>
+        <Folder />
         Change folder
       </Button>
-      <Button variant="ghost" size="sm" onClick={() => sync.mutate()} disabled={sync.isPending}>
+      <Button variant="outline" size="sm" onClick={() => sync.mutate()} disabled={sync.isPending}>
         <RefreshCw className={cn(sync.isPending && 'animate-spin')} />
         Refresh
       </Button>
+      <NameDialog
+        open={newFolderOpen}
+        onOpenChange={setNewFolderOpen}
+        title="New folder"
+        description={`Creates a folder in ${drive.folder.path} in Google Drive.`}
+        submitLabel="Create folder"
+        onSubmit={(name) => createFolder.mutateAsync({ parentId: drive.folderId, name })}
+      />
     </div>
   )
 }
@@ -392,6 +443,7 @@ function SelectionBar({
   onClear,
   onPreview,
   onCreate,
+  trash,
 }: {
   files: DriveFile[]
   visible: DriveFile[]
@@ -400,6 +452,8 @@ function SelectionBar({
   onClear: () => void
   onPreview: () => void
   onCreate: () => void
+  /** "Move N to trash" (only with edit access to the Drive). */
+  trash?: React.ReactNode
 }) {
   const allVisible = visible.length > 0 && visible.every((f) => selectedIds.includes(f.id))
   const totalMb = files.reduce((sum, f) => sum + f.sizeMb, 0)
@@ -418,6 +472,7 @@ function SelectionBar({
         Clear
       </Button>
       <span className="min-w-0 flex-1" />
+      {trash}
       <Button variant="outline" size="sm" onClick={onPreview}>
         <Eye />
         Preview
@@ -470,7 +525,21 @@ function PreviewDialog({ files, contentFolderId, open, onOpenChange }: { files: 
 
 /* ── List view ─────────────────────────────────────────────────────── */
 
-function FileTable({ files, selectedIds, onToggle, className }: { files: DriveFile[]; selectedIds: readonly string[]; onToggle: (id: string) => void; className?: string }) {
+function FileTable({
+  files,
+  selectedIds,
+  onToggle,
+  canEditDrive,
+  onRemoved,
+  className,
+}: {
+  files: DriveFile[]
+  selectedIds: readonly string[]
+  onToggle: (id: string) => void
+  canEditDrive: boolean
+  onRemoved: (id: string) => void
+  className?: string
+}) {
   return (
     <div className={cn('overflow-hidden rounded-xl border bg-card', className)}>
       <Table>
@@ -481,7 +550,10 @@ function FileTable({ files, selectedIds, onToggle, className }: { files: DriveFi
             <TableHead className="text-caption font-medium text-tertiary">Type</TableHead>
             <TableHead className="text-caption font-medium text-tertiary">Duration</TableHead>
             <TableHead className="text-caption font-medium text-tertiary">Size</TableHead>
-            <TableHead className="pr-4 text-right text-caption font-medium text-tertiary">Modified</TableHead>
+            <TableHead className="text-right text-caption font-medium text-tertiary">Modified</TableHead>
+            <TableHead className="w-12 pr-3">
+              <span className="sr-only">Actions</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -489,7 +561,7 @@ function FileTable({ files, selectedIds, onToggle, className }: { files: DriveFi
             const checked = selectedIds.includes(f.id)
             const KindIcon = f.kind === 'video' ? Video : Image
             return (
-              <TableRow key={f.id} data-state={checked ? 'selected' : undefined} onClick={() => onToggle(f.id)} className="cursor-pointer data-[state=selected]:bg-primary-subtle">
+              <TableRow key={f.id} data-state={checked ? 'selected' : undefined} onClick={() => onToggle(f.id)} className="group cursor-pointer data-[state=selected]:bg-primary-subtle">
                 <TableCell className="pl-4">
                   <Checkbox checked={checked} onCheckedChange={() => onToggle(f.id)} onClick={(e) => e.stopPropagation()} aria-label={`Select ${f.name}`} />
                 </TableCell>
@@ -509,7 +581,10 @@ function FileTable({ files, selectedIds, onToggle, className }: { files: DriveFi
                 </TableCell>
                 <TableCell className="text-body-sm text-muted-foreground tabular-nums">{f.durationSec ? formatDuration(f.durationSec) : '—'}</TableCell>
                 <TableCell className="text-body-sm text-muted-foreground tabular-nums">{formatSize(f.sizeMb)}</TableCell>
-                <TableCell className="pr-4 text-right text-body-sm text-muted-foreground">{formatShortDate(f.modified)}</TableCell>
+                <TableCell className="text-right text-body-sm text-muted-foreground">{formatShortDate(f.modified)}</TableCell>
+                <TableCell className="pr-3">
+                  <MediaActions file={f} canEditDrive={canEditDrive} onRemoved={onRemoved} />
+                </TableCell>
               </TableRow>
             )
           })}

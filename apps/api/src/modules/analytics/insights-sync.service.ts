@@ -15,6 +15,15 @@ type Account = { id: string; workspaceId: string; platform: Platform; externalId
 
 const isoOf = (d: Date) => d.toISOString().slice(0, 10)
 const utcDate = (iso: string) => new Date(`${iso}T00:00:00.000Z`)
+/** A platform preview link, kept only when it is a well-formed https URL (it is rendered as an <img> src). */
+const httpsUrl = (u: string | undefined): string | null => {
+  if (!u) return null
+  try {
+    return new URL(u).protocol === 'https:' ? u : null
+  } catch {
+    return null
+  }
+}
 const asObject = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
 
 /** Stable placeholder tone for a platform post that was not published through Relay. */
@@ -138,7 +147,7 @@ export class InsightsSyncService {
   private async store(workspaceId: string, account: Account, batch: RichInsightsBatch) {
     const daily = mergeDaily(batch.daily.filter((d) => d.accountId === account.id))
     const posts = batch.posts.filter((p) => p.accountId === account.id)
-    if (batch.coveredFrom) await this.markRemoved(workspaceId, account, posts.map((p) => p.externalPostId), batch.coveredFrom)
+    if (batch.coveredFrom) await this.markRemoved(workspaceId, account, batch.listed ?? posts.map((p) => p.externalPostId), batch.coveredFrom)
     if (!daily.length && !posts.length) return
 
     if (daily.length) {
@@ -194,6 +203,7 @@ export class InsightsSyncService {
         likes: Math.round(p.likes),
         comments: Math.round(p.comments),
         shares: p.shares === null ? null : Math.round(p.shares),
+        thumbnailUrl: httpsUrl(p.thumbnailUrl),
         removedAt: null,
       }
       const target = { position: 0, platform: account.platform, accountId: account.id, weight: 1 }

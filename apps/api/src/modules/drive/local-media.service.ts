@@ -170,6 +170,12 @@ export class LocalMediaService {
     return { stream: createReadStream(absPath), mimeType }
   }
 
+  /** `PATCH /api/local-media/:id` — the name shown in Relay (the file on disk keeps its storage key). */
+  async rename(ctx: Pick<RequestContext, 'workspaceId'>, id: string, name: string): Promise<DriveFile> {
+    const row = await this.requireRow(ctx.workspaceId, id)
+    return this.toDto(await this.prisma.localMedia.update({ where: { id: row.id }, data: { name } }))
+  }
+
   async remove(ctx: Pick<RequestContext, 'workspaceId'>, id: string): Promise<void> {
     const row = await this.requireRow(ctx.workspaceId, id)
     await this.prisma.localMedia.delete({ where: { id: row.id } })

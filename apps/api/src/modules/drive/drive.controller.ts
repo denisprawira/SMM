@@ -1,17 +1,22 @@
 import { pipeline } from 'node:stream/promises'
-import { Controller, Get, HttpCode, Post, Put, Query, Req, Res } from '@nestjs/common'
+import { Controller, Delete, Get, HttpCode, Patch, Post, Put, Query, Req, Res } from '@nestjs/common'
 import {
   ChangeDriveFolderBodySchema,
+  CreateDriveFolderBodySchema,
   DriveConnectBodySchema,
   DriveConnectResultSchema,
   DriveFilesQuerySchema,
+  DriveFileSchema,
   DriveFilesSchema,
+  DriveFolderSchema,
   DriveFoldersSchema,
   DriveImagesSchema,
   DriveListingSchema,
   DriveStateSchema,
   DriveSyncResultSchema,
+  RenameMediaBodySchema,
   type ChangeDriveFolderBody,
+  type CreateDriveFolderBody,
   type DriveConnectBody,
   type DriveConnectResult,
   type DriveFile,
@@ -21,6 +26,7 @@ import {
   type DriveListing,
   type DriveState,
   type DriveSyncResult,
+  type RenameMediaBody,
 } from '@smm/shared/drive'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
@@ -36,7 +42,7 @@ import { DriveService } from './drive.service.js'
 /** `?size=` — longest side of the thumbnail in px (the preview asks for a sharp 1600; grid tiles use Drive's default). */
 const ThumbnailQuerySchema = z.object({ size: z.coerce.number().int().min(64).max(2048).optional() })
 
-/** Drive endpoints #14–#23 (DESIGN §5.2). Reads: viewer. Sync: editor. Connect / disconnect / folder: admin. */
+/** Drive endpoints #14–#23 (DESIGN §5.2). Reads: viewer. Sync and edits: editor. Connect / disconnect / folder: admin. */
 @Controller('drive')
 export class DriveController {
   constructor(
@@ -130,6 +136,42 @@ export class DriveController {
   @ResponseSchema(DriveSyncResultSchema)
   sync(@Ctx() ctx: RequestContext): Promise<DriveSyncResult> {
     return this.drive.sync(ctx)
+  }
+
+  /** Rename a media file in Google Drive (full `drive` scope). */
+  @Patch('files/:id')
+  @Roles('editor')
+  @SandboxLatency(400)
+  @ResponseSchema(DriveFileSchema)
+  renameFile(@Ctx() ctx: RequestContext, @IdParam() id: string, @ZBody(RenameMediaBodySchema) body: RenameMediaBody): Promise<DriveFile> {
+    return this.drive.renameFile(ctx, id, body.name)
+  }
+
+  /** Move a media file to the Google Drive trash (full `drive` scope). */
+  @Delete('files/:id')
+  @HttpCode(204)
+  @Roles('editor')
+  @SandboxLatency(400)
+  trashFile(@Ctx() ctx: RequestContext, @IdParam() id: string): Promise<void> {
+    return this.drive.trashFile(ctx, id)
+  }
+
+  /** New folder in Google Drive (full `drive` scope). */
+  @Post('folders')
+  @Roles('editor')
+  @SandboxLatency(400)
+  @ResponseSchema(DriveFolderSchema)
+  createFolder(@Ctx() ctx: RequestContext, @ZBody(CreateDriveFolderBodySchema) body: CreateDriveFolderBody): Promise<DriveFolder> {
+    return this.drive.createFolder(ctx, body.parentId, body.name)
+  }
+
+  /** Rename a folder in Google Drive (full `drive` scope). */
+  @Patch('folders/:id')
+  @Roles('editor')
+  @SandboxLatency(400)
+  @ResponseSchema(DriveFolderSchema)
+  renameFolder(@Ctx() ctx: RequestContext, @IdParam() id: string, @ZBody(RenameMediaBodySchema) body: RenameMediaBody): Promise<DriveFolder> {
+    return this.drive.renameFolder(ctx, id, body.name)
   }
 
   /** #23 */

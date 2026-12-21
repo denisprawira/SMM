@@ -18,16 +18,20 @@ export type InsightsDailyRow = InsightsBatch['daily'][number] & {
 export type InsightsPostRow = InsightsBatch['posts'][number] & {
   /** Caption / video title, used when the post was not published through Relay. */
   title?: string
+  /** The platform's preview image of the post (https; platform CDN links may expire, so every sync refreshes it). */
+  thumbnailUrl?: string
 }
 
 export type RichInsightsBatch = {
   daily: InsightsDailyRow[]
   posts: InsightsPostRow[]
   /**
-   * `posts` holds EVERY post of the account published on or after this day (UTC): a stored post of that range that is
+   * `listed` holds EVERY post of the account published on or after this day (UTC): a stored post of that range that is
    * missing was deleted (or hidden) on the platform. Omitted when the listing is not known to be complete.
    */
   coveredFrom?: string
+  /** Platform ids of every post the listing returned (`posts` keeps only some of them). Defaults to `posts`. */
+  listed?: string[]
 }
 
 /** Merge per-day rows of one account (several API calls may each contribute columns for the same day). */
@@ -95,16 +99,30 @@ export function dailyFromPosts(accountId: string, posts: InsightsPostRow[], from
   return [...rows.values()]
 }
 
+/** `coveredFrom` of a listing read to its very end: every post the account has is in it. */
+export const LISTING_START = '1970-01-01'
+
 /**
- * First day a newest-first listing covers completely: `from` when it read past it (or to the end), else the day after
- * its oldest row (a page cap may have cut that day). Undefined when a capped listing returned no row.
+ * First day a newest-first listing covers completely, from the publish days of every row it returned: all of them when
+ * it reached the end, else the day after its oldest row (the next page may hold more posts of that day). Undefined when
+ * a cut-off listing returned no row.
  */
-export function listingCoveredFrom(from: string, posts: InsightsPostRow[], complete: boolean): string | undefined {
-  if (complete) return from
-  const oldest = posts.reduce<string | undefined>((min, p) => (!min || p.publishedOn < min ? p.publishedOn : min), undefined)
-  if (!oldest) return undefined
-  const next = addDaysIso(oldest, 1)
-  return next > from ? next : from
+export function listingCoveredFrom(days: string[], ended: boolean): string | undefined {
+  if (ended) return LISTING_START
+  const oldest = days.reduce<string | undefined>((min, d) => (!min || d < min ? d : min), undefined)
+  return oldest ? addDaysIso(oldest, 1) : undefined
+}
+
+/** Every account keeps at least its latest posts, however old, so the Engagement page always has its recent posts. */
+export const RECENT_POSTS_KEPT = 20
+
+/**
+ * The posts a sync stores: every post of `[from, today]` plus the account's newest `RECENT_POSTS_KEPT` overall (older
+ * ones included), newest first. Analytics still read only their date range.
+ */
+export function keptPosts<T extends { publishedOn: string }>(items: T[], from: string, today: string): T[] {
+  const newestFirst = items.filter((p) => p.publishedOn <= today).sort((a, b) => (a.publishedOn < b.publishedOn ? 1 : a.publishedOn > b.publishedOn ? -1 : 0))
+  return newestFirst.filter((p, i) => p.publishedOn >= from || i < RECENT_POSTS_KEPT)
 }
 
 /** `YYYY-MM-DD` (UTC) of a platform timestamp: ISO string, or epoch seconds (TikTok `create_time`). */

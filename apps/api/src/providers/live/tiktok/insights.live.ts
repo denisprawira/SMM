@@ -1,11 +1,11 @@
 import type { Platform } from '@smm/shared'
-import { contentLookbackStart, count, dailyFromPosts, listingCoveredFrom, utcDay, type InsightsPostRow, type RichInsightsBatch } from '../../../modules/analytics/insights-batch.js'
+import { contentLookbackStart, count, dailyFromPosts, keptPosts, listingCoveredFrom, utcDay, type InsightsPostRow, type RichInsightsBatch } from '../../../modules/analytics/insights-batch.js'
 import { ProviderError } from '../../provider-errors.js'
 import type { AccountCreds, InsightsProvider, ProviderDeps } from '../../provider.types.js'
 import { httpJson } from '../http.js'
 
 const VIDEO_LIST_URL = 'https://open.tiktokapis.com/v2/video/list/'
-const VIDEO_FIELDS = 'id,title,video_description,create_time,view_count,like_count,comment_count,share_count'
+const VIDEO_FIELDS = 'id,title,video_description,create_time,cover_image_url,view_count,like_count,comment_count,share_count'
 /** 20 videos per page (API maximum); bounded so one sync never pages forever. */
 const MAX_PAGES = 25
 
@@ -14,6 +14,8 @@ export type TikTokVideo = {
   title?: string
   video_description?: string
   create_time?: number
+  /** Signed CDN link to the cover; it expires after a few hours to days. */
+  cover_image_url?: string
   view_count?: number
   like_count?: number
   comment_count?: number
@@ -30,6 +32,7 @@ export function tiktokPostsFromVideos(accountId: string, videos: TikTokVideo[]):
       accountId,
       publishedOn: utcDay(v.create_time!),
       title: (v.title || v.video_description || '').trim() || undefined,
+      thumbnailUrl: v.cover_image_url || undefined,
       views: count(v.view_count),
       likes: count(v.like_count),
       comments: count(v.comment_count),
@@ -66,7 +69,7 @@ export class TikTokInsightsProvider implements InsightsProvider {
     const from = contentLookbackStart(since, today)
     const videos: TikTokVideo[] = []
     let cursor: number | undefined
-    let complete = false
+    let ended = false
     for (let page = 0; page < MAX_PAGES; page++) {
       const res = await httpJson<VideoList>(`${VIDEO_LIST_URL}?fields=${VIDEO_FIELDS}`, {
         method: 'POST',
@@ -78,11 +81,17 @@ export class TikTokInsightsProvider implements InsightsProvider {
       const batch = res.data?.videos ?? []
       videos.push(...batch)
       const oldest = batch.at(-1)?.create_time
-      complete = !res.data?.has_more || (oldest !== undefined && utcDay(oldest) < from)
-      if (complete || res.data?.cursor === undefined) break
+      ended = !res.data?.has_more
+      if (ended || (oldest !== undefined && utcDay(oldest) < from) || res.data?.cursor === undefined) break
       cursor = res.data.cursor
     }
-    const posts = tiktokPostsFromVideos(account.id, videos).filter((p) => p.publishedOn >= from && p.publishedOn <= today)
-    return { daily: dailyFromPosts(account.id, posts, from, today), posts, coveredFrom: listingCoveredFrom(from, posts, complete) }
+    const listed = tiktokPostsFromVideos(account.id, videos)
+    const posts = keptPosts(listed, from, today)
+    return {
+      daily: dailyFromPosts(account.id, posts, from, today),
+      posts,
+      coveredFrom: listingCoveredFrom(listed.map((p) => p.publishedOn), ended),
+      listed: listed.map((p) => p.externalPostId),
+    }
   }
 }

@@ -213,3 +213,69 @@ export function useChangeDriveFolder() {
     onSettled: () => cache.refresh(),
   })
 }
+
+/* ── Edits (full `drive` scope; editor and above) ──────────────────── */
+
+/** The server's message when there is one (read-only Drive, a scheduled post uses the file, no edit right…). */
+const editFailed = (what: string) => (e: unknown) => toast.error(`Couldn’t ${what}`, { description: e instanceof Error && e.message ? e.message : 'Please try again.' })
+
+/** Rename a media file in Google Drive. Not optimistic: Google can refuse (a shared file without edit access). */
+export function useRenameDriveFile() {
+  const cache = useDriveCache()
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => apiRequest<DriveFile>(`/api/drive/files/${encodeURIComponent(id)}`, { method: 'PATCH', json: { name } }),
+    onError: editFailed('rename the file'),
+    onSuccess: (f) => toast.success('File renamed', { description: f.name }),
+    onSettled: () => cache.refresh(),
+  })
+}
+
+/** Move a media file to the Google Drive trash (restorable there for 30 days). */
+export function useTrashDriveFile() {
+  const cache = useDriveCache()
+  return useMutation({
+    mutationFn: (id: string) => apiRequest<void>(`/api/drive/files/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onError: editFailed('delete the file'),
+    onSuccess: () => toast.success('Moved to the Google Drive trash', { description: 'You can restore it from the trash in Google Drive for 30 days.' }),
+    onSettled: () => cache.refresh(),
+  })
+}
+
+/** New folder in Google Drive, inside `parentId` (`root` = My Drive). */
+export function useCreateDriveFolder() {
+  const cache = useDriveCache()
+  return useMutation({
+    mutationFn: ({ parentId, name }: { parentId: string; name: string }) => apiRequest<DriveFolder>('/api/drive/folders', { method: 'POST', json: { parentId, name } }),
+    onError: editFailed('create the folder'),
+    onSuccess: (f) => toast.success('Folder created', { description: f.name }),
+    onSettled: () => cache.refresh(),
+  })
+}
+
+/**
+ * Several files to the Google Drive trash, four requests at a time. A file the server refuses (a scheduled post uses
+ * it, no edit access…) is skipped and counted; the rest still go. Resolves with the ids that were trashed.
+ */
+export function useTrashDriveFiles() {
+  const cache = useDriveCache()
+  return useMutation({
+    mutationFn: async (ids: readonly string[]) => {
+      const trashed: string[] = []
+      const skipped: string[] = []
+      for (let i = 0; i < ids.length; i += 4) {
+        const batch = ids.slice(i, i + 4)
+        const results = await Promise.allSettled(batch.map((id) => apiRequest<void>(`/api/drive/files/${encodeURIComponent(id)}`, { method: 'DELETE' })))
+        results.forEach((r, j) => (r.status === 'fulfilled' ? trashed.push(batch[j]!) : skipped.push(r.reason instanceof Error && r.reason.message ? r.reason.message : 'Please try again.')))
+      }
+      return { trashed, skipped }
+    },
+    onSuccess: ({ trashed, skipped }) => {
+      const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
+      if (skipped.length === 0) toast.success(`${files(trashed.length)} moved to the Google Drive trash`, { description: 'You can restore them from the trash in Google Drive for 30 days.' })
+      else if (trashed.length > 0) toast.warning(`${files(trashed.length)} moved to trash, ${skipped.length} skipped`, { description: skipped[0] })
+      else toast.error(`Couldn’t delete ${files(skipped.length)}`, { description: skipped[0] })
+    },
+    onError: editFailed('delete the files'),
+    onSettled: () => cache.refresh(),
+  })
+}
