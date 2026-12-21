@@ -46,10 +46,24 @@ export function ChartSurface({ bare, className, children }: { bare?: boolean; cl
 /** Recharts draws its series in on mount; it doesn't when the reader asked for reduced motion. */
 const useChartAnimation = () => !useMediaQuery('(prefers-reduced-motion: reduce)')
 
-/** Data max × 1.14, split into quarters — reproduces Figma's 36K / 4.1K axes. */
+const NICE_STEPS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]
+
+/**
+ * Four equal, round steps with headroom over the data (max × 1.14): 0 / 10K / 20K / 30K / 40K, 0 / 1.2K / 2.4K…, and
+ * whole numbers for small counts (0 / 1 / 2 / 3 / 4), so no label shows twice.
+ */
 function quarterTicks(max: number) {
-  const top = Math.max(max, 1) * 1.14
-  return [0, top / 4, top / 2, (top * 3) / 4, top]
+  const raw = (Math.max(max, 1) * 1.14) / 4
+  const magnitude = 10 ** Math.floor(Math.log10(raw))
+  const step = raw <= 10 ? Math.ceil(raw) : NICE_STEPS.map((m) => m * magnitude).find((s) => s >= raw)!
+  return [0, step, step * 2, step * 3, step * 4]
+}
+
+/** Axis label: the count itself under a thousand (0, 4, 250), K and M from there (1.2K, 40K, 1.5M). */
+function countLabel(v: number) {
+  const short = (x: number) => String(Number(x.toFixed(1)))
+  if (v < 1000) return String(Math.round(v))
+  return v < 1_000_000 ? `${short(v / 1000)}K` : `${short(v / 1_000_000)}M`
 }
 
 /** Five date labels for line charts (first and last pinned), three for bars. */
@@ -100,7 +114,6 @@ function tooltipRow(config: ChartConfig, format: (value: number, key: string) =>
 }
 
 const containerClass = 'aspect-auto w-full [&_.recharts-cartesian-axis-tick_text]:fill-tertiary'
-const kTick = (top: number) => (v: number) => (top >= 10_000 ? `${Math.round(v / 1000)}K` : top >= 1000 ? `${(v / 1000).toFixed(1)}K` : String(Math.round(v)))
 
 /* ── Views over time ───────────────────────────────────────────────── */
 
@@ -129,7 +142,7 @@ export function ViewsOverTimeCard({ daily, platforms, loading, lead, className }
         <ChartContainer config={viewsConfig} className={cn(containerClass, lead ? 'h-[260px]' : 'h-[220px]')} aria-label="Daily views by platform">
           <LineChart data={daily} margin={{ top: 9, right: 0, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <YAxis width={44} domain={[0, ticks[4]]} ticks={ticks} axisLine={false} tickLine={false} tick={<ValueTick format={kTick(ticks[4])} />} />
+            <YAxis width={44} domain={[0, ticks[4]]} ticks={ticks} axisLine={false} tickLine={false} tick={<ValueTick format={countLabel} />} />
             <XAxis dataKey="date" ticks={dateTicks(daily, 5)} interval={0} height={21} tickSize={0} tickMargin={0} axisLine={false} tickLine={false} tick={<DateTick dy={17} />} />
             <ChartTooltip cursor={{ stroke: 'var(--border-strong)' }} content={<ChartTooltipContent labelFormatter={tooltipDate} formatter={tooltipRow(viewsConfig, (v) => v.toLocaleString('en-US'))} />} />
             {platforms.map((p) => (
@@ -149,9 +162,11 @@ const engagementConfig = {
   rate: { label: 'Eng. rate', color: 'var(--chart-3)' },
 } satisfies ChartConfig
 
-/** The rate line has its own 0–16% scale on the right; its quarters sit on the same grid lines as the counts. */
-const RATE_DOMAIN: [number, number] = [0, 16]
-const RATE_TICKS = [0, 4, 8, 12, 16]
+/** The rate line's own scale on the right: 0–16%, higher when a day's rate is; its quarters sit on the count grid lines. */
+function rateTicks(daily: DailyPoint[]) {
+  const top = Math.max(16, Math.ceil(Math.max(0, ...daily.map((d) => d.rate)) / 4) * 4)
+  return [0, top / 4, top / 2, (top * 3) / 4, top]
+}
 
 /** Rate labels in the right gutter, vertically centred on their grid line. */
 function RateTick({ x = 0, y = 0, payload }: TickProps) {
@@ -166,6 +181,7 @@ export function EngagementOverTimeCard({ daily, loading, className }: { daily: D
   const animate = useChartAnimation()
   if (loading) return <ChartSkeleton className={cn('h-[312px]', className)} />
   const ticks = quarterTicks(Math.max(...daily.map((d) => d.engagements)))
+  const rate = rateTicks(daily)
   return (
     <Card className={className}>
       <ChartCardHeader
@@ -180,8 +196,8 @@ export function EngagementOverTimeCard({ daily, loading, className }: { daily: D
         <ChartContainer config={engagementConfig} className={cn(containerClass, 'h-[220px]')} aria-label="Daily engagements and engagement rate">
           <ComposedChart data={daily} margin={{ top: 9, right: 0, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-            <YAxis width={44} domain={[0, ticks[4]]} ticks={ticks} axisLine={false} tickLine={false} tick={<ValueTick format={kTick(Math.min(ticks[4], 9999))} />} />
-            <YAxis yAxisId="rate" orientation="right" width={36} domain={RATE_DOMAIN} ticks={RATE_TICKS} axisLine={false} tickLine={false} tick={<RateTick />} />
+            <YAxis width={44} domain={[0, ticks[4]]} ticks={ticks} axisLine={false} tickLine={false} tick={<ValueTick format={countLabel} />} />
+            <YAxis yAxisId="rate" orientation="right" width={40} domain={[0, rate[4]]} ticks={rate} axisLine={false} tickLine={false} tick={<RateTick />} />
             <XAxis dataKey="date" ticks={dateTicks(daily, 5)} interval={0} height={21} tickSize={0} tickMargin={0} axisLine={false} tickLine={false} tick={<DateTick dy={17} />} />
             <ChartTooltip
               cursor={{ stroke: 'var(--border-strong)' }}

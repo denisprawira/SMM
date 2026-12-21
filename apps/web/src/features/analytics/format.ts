@@ -3,18 +3,22 @@ import type { Trend } from '@/lib/types'
 
 const MINUS = '−'
 
+/** Below a thousand a count is shown as it is (0, 8, 612): K and M only once it reaches them. */
+const plain = (n: number) => (Math.round(n) < 1000 ? String(Math.round(n)) : null)
+
 /** Metric/post counts: 1.28M · 842K · 64.2K · 5.9K · 612. */
 export function compact(n: number) {
+  const small = plain(n)
+  if (small) return small
   if (n >= 999_500) return `${(n / 1_000_000).toFixed(2)}M`
   if (n >= 99_950) return `${Math.round(n / 1000)}K`
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
-  return String(Math.round(n))
+  return `${(n / 1000).toFixed(1)}K`
 }
 
-/** Platform comparison views/reach and breakdown values: 612K · 86K. */
-export const kWhole = (n: number) => (n >= 999_500 ? `${(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1000)}K`)
-/** Platform comparison counts: 31.8K · 0.3K. */
-export const kOne = (n: number) => `${(n / 1000).toFixed(1)}K`
+/** Platform comparison views/reach and breakdown values: 612K · 86K · 8. */
+export const kWhole = (n: number) => plain(n) ?? (n >= 999_500 ? `${(n / 1_000_000).toFixed(2)}M` : `${Math.round(n / 1000)}K`)
+/** Platform comparison counts: 31.8K · 1.2K · 340. */
+export const kOne = (n: number) => plain(n) ?? (n >= 999_950 ? `${(n / 1_000_000).toFixed(2)}M` : `${(n / 1000).toFixed(1)}K`)
 
 export const percent = (n: number) => `${n.toFixed(1)}%`
 
