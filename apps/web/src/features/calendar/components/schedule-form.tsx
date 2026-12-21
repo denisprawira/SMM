@@ -49,7 +49,7 @@ function DateField({ value, onChange, disabled, id }: { value: string; onChange:
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button id={id} variant="outline" disabled={disabled} className={cn(FIELD, 'justify-start hover:bg-background')}>
+        <Button id={id} variant="neutral" disabled={disabled} className={cn(FIELD, 'justify-start hover:bg-background')}>
           <CalendarIcon className="text-tertiary" />
           {formatLongDate(value)}
         </Button>
