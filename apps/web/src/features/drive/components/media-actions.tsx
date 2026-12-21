@@ -13,12 +13,73 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Spinner } from '@/components/ui/spinner'
 import { useDeleteLocalMedia, useRenameLocalMedia } from '@/features/create-post/api'
 import { cn } from '@/lib/utils'
-import { useRenameDriveFile, useTrashDriveFile } from '../api'
+import { useRenameDriveFile, useTrashDriveFile, useTrashDriveFiles } from '../api'
 import { NameDialog } from './name-dialog'
 
 type MediaRef = { id: string; name: string; source?: 'drive' | 'local' }
+
+/**
+ * "Move to trash" for the selected Google Drive files (one confirmation for all). Hidden without edit access or
+ * selection. `onTrashed` gets the ids that went to the trash (refused ones stay selected).
+ */
+export function TrashSelectedButton({
+  ids,
+  canEditDrive,
+  onTrashed,
+  compact,
+  className,
+}: {
+  ids: readonly string[]
+  canEditDrive: boolean
+  onTrashed: (ids: string[]) => void
+  /** Icon only (mobile bar). */
+  compact?: boolean
+  className?: string
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const trash = useTrashDriveFiles()
+  if (!canEditDrive || ids.length === 0) return null
+  const n = ids.length
+  const files = `${n} ${n === 1 ? 'file' : 'files'}`
+  return (
+    <>
+      <Button
+        type="button"
+        variant="danger-soft"
+        size={compact ? 'icon-sm' : 'sm'}
+        disabled={trash.isPending}
+        onClick={() => setConfirming(true)}
+        aria-label={compact ? `Move ${files} to trash` : undefined}
+        className={className}
+      >
+        {trash.isPending ? <Spinner /> : <Trash2 aria-hidden />}
+        {!compact && (trash.isPending ? 'Deleting…' : `Move ${n} to trash`)}
+      </Button>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent className="sm:max-w-[440px]">
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <Trash2 />
+            </AlertDialogMedia>
+            <AlertDialogTitle>{`Move ${files} to trash?`}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {n === 1 ? 'It moves' : 'They move'} to the trash in Google Drive, where you can restore {n === 1 ? 'it' : 'them'} for 30 days. Files a scheduled post uses are skipped.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel variant="ghost">Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => trash.mutate(ids, { onSuccess: ({ trashed }) => onTrashed(trashed) })}>
+              Move to trash
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
 
 /**
  * Rename and Delete of a media file — a "⋯" menu (`overlay`: dark chip on a thumbnail, `inline`: tinted icon button)

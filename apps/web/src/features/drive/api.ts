@@ -252,3 +252,30 @@ export function useCreateDriveFolder() {
   })
 }
 
+/**
+ * Several files to the Google Drive trash, four requests at a time. A file the server refuses (a scheduled post uses
+ * it, no edit access…) is skipped and counted; the rest still go. Resolves with the ids that were trashed.
+ */
+export function useTrashDriveFiles() {
+  const cache = useDriveCache()
+  return useMutation({
+    mutationFn: async (ids: readonly string[]) => {
+      const trashed: string[] = []
+      const skipped: string[] = []
+      for (let i = 0; i < ids.length; i += 4) {
+        const batch = ids.slice(i, i + 4)
+        const results = await Promise.allSettled(batch.map((id) => apiRequest<void>(`/api/drive/files/${encodeURIComponent(id)}`, { method: 'DELETE' })))
+        results.forEach((r, j) => (r.status === 'fulfilled' ? trashed.push(batch[j]!) : skipped.push(r.reason instanceof Error && r.reason.message ? r.reason.message : 'Please try again.')))
+      }
+      return { trashed, skipped }
+    },
+    onSuccess: ({ trashed, skipped }) => {
+      const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
+      if (skipped.length === 0) toast.success(`${files(trashed.length)} moved to the Google Drive trash`, { description: 'You can restore them from the trash in Google Drive for 30 days.' })
+      else if (trashed.length > 0) toast.warning(`${files(trashed.length)} moved to trash, ${skipped.length} skipped`, { description: skipped[0] })
+      else toast.error(`Couldn’t delete ${files(skipped.length)}`, { description: skipped[0] })
+    },
+    onError: editFailed('delete the files'),
+    onSettled: () => cache.refresh(),
+  })
+}
