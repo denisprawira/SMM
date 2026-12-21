@@ -18,7 +18,10 @@ type ThumbnailProps = {
   tone?: ThumbnailTone
   /** Bottom-right chip: duration for video, image glyph for image. */
   kind?: MediaKind
-  /** Same-origin authenticated image thumbnail. When set, a neutral tile is shown if loading fails. */
+  /**
+   * Image thumbnail: a same-origin authenticated path, or a platform's https preview (loaded without a referrer, which
+   * some platform CDNs refuse from other sites). When set, a neutral tile is shown if loading fails.
+   */
   src?: string
   duration?: string
   /**
@@ -50,7 +53,7 @@ export function Thumbnail({ tone = 'sunset', kind, src, duration, ratio = 16 / 9
           <span aria-hidden className="absolute inset-[64.44%_-6.25%_-64.44%_-31.25%] rounded-[50%] bg-black/14" />
         </>
       )}
-      {src && <img src={src} alt="" aria-hidden className="absolute inset-0 size-full object-cover" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.style.display = 'none' }} />}
+      {src && <img src={src} alt="" aria-hidden className="absolute inset-0 size-full object-cover" loading="lazy" decoding="async" referrerPolicy={/^https?:/i.test(src) ? 'no-referrer' : undefined} onError={(event) => { event.currentTarget.style.display = 'none' }} />}
       {kind === 'video' && duration && (
         <span className="absolute right-1.5 bottom-1.5 flex items-center gap-[3px] rounded-sm bg-black/62 px-[5px] py-px">
           <Play aria-hidden className="size-2.5 fill-white text-white" />

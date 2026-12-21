@@ -65,6 +65,8 @@ export const EngagementPostSchema = z.object({
   publishedOn: IsoDateSchema,
   /** Link to the post on the platform, when known. */
   externalUrl: z.string().nullable(),
+  /** The platform's preview image of the post (https), when it has one. */
+  thumbnailUrl: z.string().nullable(),
   views: z.number(),
   likes: z.number(),
   /** Comment count reported by the platform (the insights sync), including comments Relay has no text for. */

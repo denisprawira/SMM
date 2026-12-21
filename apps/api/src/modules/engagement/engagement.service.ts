@@ -133,6 +133,7 @@ export class EngagementService {
           tone: c.tone,
           publishedOn: c.publishedOn.toISOString().slice(0, 10),
           externalUrl: relayUrl ?? platformUrl(account.platform, c.externalPostId, account.handle),
+          thumbnailUrl: c.thumbnailUrl,
           views: Math.round(c.views * t.weight),
           likes: Math.round(c.likes * t.weight),
           comments: Math.max(Math.round(c.comments * t.weight), stat?.stored ?? 0),

@@ -9,11 +9,12 @@ const MAX_PAGES = 10
 
 type Paged<T> = { data?: T[]; paging?: { next?: string } }
 type InsightValue = { name: string; values?: { value?: unknown }[]; total_value?: { value?: unknown } }
-type IgMedia = { id: string; caption?: string; timestamp?: string; like_count?: number; comments_count?: number }
+type IgMedia = { id: string; caption?: string; timestamp?: string; like_count?: number; comments_count?: number; media_type?: string; media_url?: string; thumbnail_url?: string }
 type FbPost = {
   id: string
   message?: string
   created_time?: string
+  full_picture?: string
   shares?: { count?: number }
   reactions?: { summary?: { total_count?: number } }
   comments?: { summary?: { total_count?: number } }
@@ -91,7 +92,7 @@ export class MetaInsightsProvider implements InsightsProvider {
   }
 
   private async instagram(account: AccountCreds, igUserId: string, token: string, from: string, today: string): Promise<Listing> {
-    const { items, ended } = await this.paged<IgMedia>(`${this.base}/${igUserId}/media?${new URLSearchParams({ fields: 'id,caption,timestamp,like_count,comments_count', limit: '50', access_token: token })}`, (m) => m.timestamp, from)
+    const { items, ended } = await this.paged<IgMedia>(`${this.base}/${igUserId}/media?${new URLSearchParams({ fields: 'id,caption,timestamp,like_count,comments_count,media_type,media_url,thumbnail_url', limit: '50', access_token: token })}`, (m) => m.timestamp, from)
     const listed = dated(items, (m) => m.timestamp)
     const out: InsightsPostRow[] = []
     // Per-post insights only for the posts kept (one call each).
@@ -102,6 +103,8 @@ export class MetaInsightsProvider implements InsightsProvider {
         accountId: account.id,
         publishedOn,
         title: firstLine(m.caption),
+        // A video's cover is `thumbnail_url`; an image or carousel's own `media_url` is its picture.
+        thumbnailUrl: m.thumbnail_url ?? (m.media_type === 'VIDEO' ? undefined : m.media_url),
         views: ins.views ?? ins.impressions ?? 0,
         likes: count(m.like_count),
         comments: count(m.comments_count),
@@ -114,7 +117,7 @@ export class MetaInsightsProvider implements InsightsProvider {
   }
 
   private async facebook(account: AccountCreds, pageId: string, token: string, from: string, today: string): Promise<Listing> {
-    const fields = 'id,message,created_time,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)'
+    const fields = 'id,message,created_time,full_picture,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)'
     // No `since`: the newest posts are read even when older than `from`, and the listing's end is the Page's first post.
     const { items, ended } = await this.paged<FbPost>(`${this.base}/${pageId}/published_posts?${new URLSearchParams({ fields, limit: '50', access_token: token })}`, (p) => p.created_time, from)
     const listed = dated(items, (p) => p.created_time)
@@ -126,6 +129,7 @@ export class MetaInsightsProvider implements InsightsProvider {
         accountId: account.id,
         publishedOn,
         title: firstLine(p.message),
+        thumbnailUrl: p.full_picture,
         views: ins.post_media_view ?? ins.post_impressions ?? 0,
         likes: count(p.reactions?.summary?.total_count),
         comments: count(p.comments?.summary?.total_count),

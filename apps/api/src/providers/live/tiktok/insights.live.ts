@@ -5,7 +5,7 @@ import type { AccountCreds, InsightsProvider, ProviderDeps } from '../../provide
 import { httpJson } from '../http.js'
 
 const VIDEO_LIST_URL = 'https://open.tiktokapis.com/v2/video/list/'
-const VIDEO_FIELDS = 'id,title,video_description,create_time,view_count,like_count,comment_count,share_count'
+const VIDEO_FIELDS = 'id,title,video_description,create_time,cover_image_url,view_count,like_count,comment_count,share_count'
 /** 20 videos per page (API maximum); bounded so one sync never pages forever. */
 const MAX_PAGES = 25
 
@@ -14,6 +14,8 @@ export type TikTokVideo = {
   title?: string
   video_description?: string
   create_time?: number
+  /** Signed CDN link to the cover; it expires after a few hours to days. */
+  cover_image_url?: string
   view_count?: number
   like_count?: number
   comment_count?: number
@@ -30,6 +32,7 @@ export function tiktokPostsFromVideos(accountId: string, videos: TikTokVideo[]):
       accountId,
       publishedOn: utcDay(v.create_time!),
       title: (v.title || v.video_description || '').trim() || undefined,
+      thumbnailUrl: v.cover_image_url || undefined,
       views: count(v.view_count),
       likes: count(v.like_count),
       comments: count(v.comment_count),
