@@ -1,5 +1,5 @@
 import { SessionSchema } from '@smm/shared'
-import { DriveConnectResultSchema, DriveFoldersSchema, DriveImagesSchema, DriveListingSchema, DriveStateSchema, DriveSyncResultSchema } from '@smm/shared/drive'
+import { DriveConnectResultSchema, DriveFolderSchema, DriveFoldersSchema, DriveImagesSchema, DriveListingSchema, DriveStateSchema, DriveSyncResultSchema } from '@smm/shared/drive'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { QUEUES, type Queues } from '../../src/infra/queue/queue.module.js'
@@ -481,5 +481,84 @@ describe('tenancy', () => {
     expect((await olivia.get('/api/library/files')).body.map((f: { id: string }) => f.id)).toEqual(['f_fx_other'])
     expect((await olivia.get('/api/drive/listings/november')).status).toBe(404)
     expect((await olivia.get('/api/drive/files?ids=f_autumn')).body).toEqual([])
+  })
+})
+
+describe('editing: rename, trash, new folder (full drive scope)', () => {
+  const READ_ONLY = 'openid email https://www.googleapis.com/auth/drive.readonly'
+  const fileRow = (driveId: string) => e2e.prisma.driveFile.findUnique({ where: { connectionId_driveId: { connectionId: CONN, driveId } } })
+
+  it('a read-only connection reports canEdit false and refuses every edit (403 DRIVE_READ_ONLY)', async () => {
+    await e2e.prisma.driveConnection.update({ where: { id: CONN }, data: { scope: READ_ONLY } })
+    expect(DriveStateSchema.parse((await maya.get('/api/drive')).body)).toMatchObject({ canEdit: false, scope: 'Read-only (drive.readonly)' })
+    const attempts = [
+      await maya.patch('/api/drive/files/f_autumn', { name: 'x.mp4' }),
+      await maya.delete('/api/drive/files/f_autumn'),
+      await maya.post('/api/drive/folders', { parentId: 'november', name: 'New' }),
+      await maya.patch('/api/drive/folders/november', { name: 'Nov' }),
+    ]
+    for (const res of attempts) expect([res.status, res.body.error?.code]).toEqual([403, 'DRIVE_READ_ONLY'])
+  })
+
+  it('reconnecting grants the full scope (canEdit true)', async () => {
+    const r = DriveConnectResultSchema.parse((await maya.post('/api/drive/connect', {})).body)
+    expect(r.state).toMatchObject({ canEdit: true, scope: 'Full access (drive)' })
+  })
+
+  it('validates names, ids and roles', async () => {
+    expect((await maya.patch('/api/drive/files/f_autumn', { name: '   ' })).status).toBe(400)
+    expect((await maya.patch('/api/drive/files/f_autumn', { name: 'x'.repeat(256) })).status).toBe(400)
+    expect((await maya.patch('/api/drive/files/f_nope', { name: 'a' })).status).toBe(404)
+    expect((await maya.post('/api/drive/folders', { parentId: 'recent', name: 'x' })).status).toBe(400)
+    expect((await maya.post('/api/drive/folders', { parentId: 'nope', name: 'x' })).status).toBe(404)
+    expect((await maya.patch('/api/drive/folders/root', { name: 'x' })).status).toBe(400)
+    expect((await jonas.patch('/api/drive/files/f_autumn', { name: 'a' })).status).toBe(403)
+    expect((await jonas.delete('/api/drive/files/f_autumn')).status).toBe(403)
+    expect((await jonas.post('/api/drive/folders', { parentId: 'november', name: 'x' })).status).toBe(403)
+  })
+
+  it('renames a file in Drive and in the index, keeping its folder', async () => {
+    const before = await fileRow('f_autumn')
+    const res = await lena.patch('/api/drive/files/f_autumn', { name: '  autumn_final.mp4 ' })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ id: 'f_autumn', name: 'autumn_final.mp4' })
+    expect(await fileRow('f_autumn')).toMatchObject({ name: 'autumn_final.mp4', parentDriveId: before!.parentDriveId })
+  })
+
+  it('creates a folder (in the tree and the parent listing) and renames it', async () => {
+    const res = await lena.post('/api/drive/folders', { parentId: 'november', name: 'December drafts' })
+    expect(res.status).toBe(201)
+    const folder = DriveFolderSchema.parse(res.body)
+    expect(folder).toMatchObject({ name: 'December drafts', parentId: 'november', items: 0 })
+    expect(DriveListingSchema.parse((await maya.get('/api/drive/listings/november')).body).folders.map((f) => f.id)).toContain(folder.id)
+    expect(DriveFoldersSchema.parse((await maya.get('/api/drive/folders')).body).find((f) => f.id === 'november')?.counts.subfolders).toBeGreaterThan(0)
+    const renamed = await lena.patch(`/api/drive/folders/${folder.id}`, { name: 'December' })
+    expect(renamed.status).toBe(200)
+    expect(renamed.body).toMatchObject({ id: folder.id, name: 'December', parentId: 'november' })
+    expect((await maya.get(`/api/drive/listings/${folder.id}`)).body).toMatchObject({ title: 'December', files: [] })
+  })
+
+  it('refuses to trash a file a scheduled post uses (409), then moves it to the trash', async () => {
+    await e2e.prisma.driveFile.create({
+      data: { connectionId: CONN, driveId: 'f_fx_trash', name: 'old-cut.mp4', mimeType: 'video/mp4', kind: 'video', tone: 'ocean', parentDriveId: 'november', durationSec: 12, sizeBytes: 2_000_000n, modifiedAt: new Date('2025-11-02T00:00:00Z'), modifiedByName: 'Maya', width: 1080, height: 1920, format: 'MP4', indexOrder: 999 },
+    })
+    await mediaPost('post_fx_trash', 'f_fx_trash', 2, 'scheduled')
+    const busy = await lena.delete('/api/drive/files/f_fx_trash')
+    expect([busy.status, busy.body.error?.code]).toEqual([409, 'CONFLICT'])
+    await e2e.prisma.post.delete({ where: { id: 'post_fx_trash' } })
+    expect((await lena.delete('/api/drive/files/f_fx_trash')).status).toBe(204)
+    expect(await fileRow('f_fx_trash')).toBeNull()
+    expect((await lena.delete('/api/drive/files/f_fx_trash')).status).toBe(404)
+  })
+
+  it('device uploads can be renamed (contributor and above)', async () => {
+    await e2e.prisma.localMedia.create({
+      data: { id: 'loc_fx_rename', workspaceId: WS, name: 'IMG_0001.jpg', mimeType: 'image/jpeg', kind: 'image', tone: 'sand', sizeBytes: 1000n, width: 1080, height: 1080, format: 'JPG', storageKey: `${WS}/loc_fx_rename.jpg` },
+    })
+    const res = await lena.patch('/api/local-media/loc_fx_rename', { name: 'Launch teaser.jpg' })
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ id: 'loc_fx_rename', name: 'Launch teaser.jpg', source: 'local' })
+    expect((await jonas.patch('/api/local-media/loc_fx_rename', { name: 'x' })).status).toBe(403)
+    expect((await lena.patch('/api/local-media/loc_nope', { name: 'x' })).status).toBe(404)
   })
 })

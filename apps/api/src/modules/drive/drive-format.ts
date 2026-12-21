@@ -5,6 +5,11 @@ import type { DriveConnection as ConnectionRow, DriveFile as FileRow, DriveFolde
 /** Fallback content folder when the stored one disappeared from the index (the seed's "Content 2025"). */
 export const DEFAULT_CONTENT_FOLDER_ID = 'content-2025'
 export const DRIVE_READONLY_SCOPE = 'https://www.googleapis.com/auth/drive.readonly'
+/** Full Drive access: lets Relay rename and trash the customer's files and create folders. */
+export const DRIVE_FULL_SCOPE = 'https://www.googleapis.com/auth/drive'
+
+/** Whether a granted scope string (space-separated) lets Relay edit the Drive. */
+export const canEditDrive = (scope: string) => scope.split(/\s+/).includes(DRIVE_FULL_SCOPE)
 
 /* ── Rows → DTOs ───────────────────────────────────────────────────── */
 
@@ -64,6 +69,7 @@ export function resolveContentFolder(folders: DriveFolder[], contentFolderId: st
 
 /** "Read-only (drive.readonly)" — the short scope name in brackets. */
 export function scopeLabel(scope: string) {
+  if (canEditDrive(scope)) return 'Full access (drive)'
   if (scope.split(/\s+/).includes(DRIVE_READONLY_SCOPE)) return 'Read-only (drive.readonly)'
   const short = scope.split(/\s+/).find((s) => s.includes('/auth/drive'))?.split('/auth/')[1]
   return short ? `Limited (${short})` : 'Read-only (drive.readonly)'
@@ -93,6 +99,7 @@ export function buildDriveState(a: { conn: ConnectionRow | null; folders: DriveF
       lastSyncedAt: 0,
       autoSync: autoSyncLabel(15),
       scope: scopeLabel(DRIVE_READONLY_SCOPE),
+      canEdit: false,
       folderId: folder.id,
       storage: { usedTb: 0, totalTb: 0, videosGb: 0, imagesGb: 0, otherGb: 0 },
       scheduledPosts: a.scheduledPosts,
@@ -108,6 +115,7 @@ export function buildDriveState(a: { conn: ConnectionRow | null; folders: DriveF
     lastSyncedAt: (conn.lastSyncedAt ?? conn.connectedSince).getTime(),
     autoSync: autoSyncLabel(conn.syncIntervalMinutes),
     scope: scopeLabel(conn.scope),
+    canEdit: conn.connected && canEditDrive(conn.scope),
     folderId: folder.id,
     storage: storageDto(conn),
     scheduledPosts: a.scheduledPosts,

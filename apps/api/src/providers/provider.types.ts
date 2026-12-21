@@ -74,6 +74,13 @@ export interface DriveProvider {
   open(c: DriveCreds, fileId: string, range?: { start: number; end?: number }): Promise<{ stream: Readable; sizeBytes: number; mimeType: string }>
   /** Authenticated thumbnail stream (`size` = longest side in px, Drive's default ~220 when omitted), or null when Drive has none. */
   openThumbnail?(c: DriveCreds, fileId: string, size?: number): Promise<{ stream: Readable; mimeType: string } | null>
+  /* Edits (the connection needs the full `drive` scope). */
+  /** Renames a file or folder; returns its new metadata. */
+  rename(c: DriveCreds, fileId: string, name: string): Promise<DriveItem>
+  /** Moves a file to the Drive trash. */
+  trash(c: DriveCreds, fileId: string): Promise<void>
+  /** Creates a folder inside `parentId` (`root` = My Drive). */
+  createFolder(c: DriveCreds, parentId: string, name: string): Promise<DriveItem>
 }
 
 /* ── Publishing ────────────────────────────────────────────────────── */

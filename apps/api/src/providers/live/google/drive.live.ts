@@ -35,12 +35,12 @@ type ChangeList = { changes?: { fileId: string; removed?: boolean; file?: ApiFil
 const isMedia = (mime: string) => mime.startsWith('video/') || mime.startsWith('image/')
 
 /**
- * Live Google Drive (Drive API v3 over `fetch`, DESIGN §6.4). Read-only: `about`, a breadth-first walk of a folder
- * (folders + video/image files), the Changes API for increments, metadata, and byte streams with `Range` — bytes go
- * straight from Drive to the caller's stream, never to disk.
+ * Live Google Drive (Drive API v3 over `fetch`, DESIGN §6.4): `about`, a breadth-first walk of a folder (folders +
+ * video/image files), the Changes API for increments, metadata, and byte streams with `Range` — bytes go straight from
+ * Drive to the caller's stream, never to disk. With the full `drive` scope it also renames, trashes and creates folders.
  *
  * Operations notes (REVIEW W3-4):
- * - `https://www.googleapis.com/auth/drive.readonly` is a Google **restricted** scope: a public app needs OAuth
+ * - `https://www.googleapis.com/auth/drive` (like `drive.readonly`) is a Google **restricted** scope: a public app needs OAuth
  *   verification plus an annual CASA security assessment. Until then the OAuth app stays in "Testing" (≤ 100 test
  *   users) and Google expires its refresh tokens after **7 days**, so Drive shows "reconnect" weekly. The alternative
  *   with no assessment is `drive.file` + the Google Picker (per-file grants), which changes the Library UX.
@@ -193,6 +193,36 @@ export class LiveDriveProvider implements DriveProvider {
       return { stream: original.stream, mimeType: original.mimeType }
     }
     return null
+  }
+
+  async rename(c: DriveCreds, fileId: string, name: string): Promise<DriveItem> {
+    const f = await httpJson<ApiFile>(this.url(`/files/${encodeURIComponent(fileId)}`, { fields: FILE_FIELDS, supportsAllDrives: 'true' }), {
+      method: 'PATCH',
+      headers: await this.headers(c),
+      json: { name },
+      retries: 1,
+    })
+    return this.item(f, undefined, await this.rootId(c))
+  }
+
+  /** To the Drive trash (restorable there for 30 days), never a permanent delete. */
+  async trash(c: DriveCreds, fileId: string): Promise<void> {
+    await httpJson<ApiFile>(this.url(`/files/${encodeURIComponent(fileId)}`, { fields: 'id', supportsAllDrives: 'true' }), {
+      method: 'PATCH',
+      headers: await this.headers(c),
+      json: { trashed: true },
+      retries: 1,
+    })
+  }
+
+  async createFolder(c: DriveCreds, parentId: string, name: string): Promise<DriveItem> {
+    // Not retried: a create that timed out may still have happened, and a retry would make a second folder.
+    const f = await httpJson<ApiFile>(this.url('/files', { fields: FILE_FIELDS, supportsAllDrives: 'true' }), {
+      method: 'POST',
+      headers: await this.headers(c),
+      json: { name, mimeType: FOLDER_MIME, parents: [parentId] },
+    })
+    return this.item(f, parentId)
   }
 
   /** The real id of "My Drive" (Changes report it instead of the `root` alias). */

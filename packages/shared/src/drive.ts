@@ -80,8 +80,10 @@ export const DriveConnectionSchema = z.object({
   lastSyncedAt: z.number(),
   /** "Every 15 minutes" */
   autoSync: z.string(),
-  /** "Read-only (drive.readonly)" */
+  /** "Read-only (drive.readonly)" | "Full access (drive)" */
   scope: z.string(),
+  /** Relay may rename and trash files and create folders in this Drive (the connection has the full `drive` scope). */
+  canEdit: z.boolean(),
   /** Content folder — the Library lists media inside it and its subfolders. */
   folderId: z.string(),
   storage: DriveStorageSchema,
@@ -137,6 +139,19 @@ export type DriveSyncResult = z.infer<typeof DriveSyncResultSchema>
 
 export const ChangeDriveFolderBodySchema = z.object({ folderId: IdSchema })
 export type ChangeDriveFolderBody = z.infer<typeof ChangeDriveFolderBodySchema>
+
+/* ── Editing (needs the full `drive` scope; device uploads need none) ── */
+
+/** A file or folder name: trimmed, 1–255 characters (Google Drive's own limit is far higher). */
+export const MediaNameSchema = z.string().trim().min(1, 'Enter a name').max(255, 'At most 255 characters')
+
+/** `PATCH /api/drive/files/:id`, `PATCH /api/drive/folders/:id`, `PATCH /api/local-media/:id` */
+export const RenameMediaBodySchema = z.object({ name: MediaNameSchema })
+export type RenameMediaBody = z.infer<typeof RenameMediaBodySchema>
+
+/** `POST /api/drive/folders` — a new folder inside `parentId` (`root` = My Drive). */
+export const CreateDriveFolderBodySchema = z.object({ parentId: IdSchema, name: MediaNameSchema })
+export type CreateDriveFolderBody = z.infer<typeof CreateDriveFolderBodySchema>
 
 /** `postMessage` type the OAuth popup sends to its opener when the Drive connect finishes. */
 export const DRIVE_CONNECTED_MESSAGE = 'relay:drive-connected'

@@ -25,7 +25,7 @@ import { isProviderError } from '../../providers/provider-errors.js'
 import { DRIVE_PROVIDER, OAUTH_PROVIDERS, type DriveCreds, type DriveProvider, type OAuthProvider, type RegistryOAuthProviderId, type TokenSet } from '../../providers/provider.types.js'
 import { TokenService } from '../../providers/token.service.js'
 import { TargetTransitionsService } from '../publishing/core/target-transitions.service.js'
-import { buildDriveState, chainOf, depthFirst, fitsAvatar, resolveContentFolder, toFileDto } from './drive-format.js'
+import { buildDriveState, canEditDrive, chainOf, DRIVE_FULL_SCOPE, depthFirst, fitsAvatar, resolveContentFolder, toFileDto } from './drive-format.js'
 import { DriveIndexService } from './drive-index.service.js'
 
 /** Newest first; Drive listing order breaks ties (reproduces the mock's stable sort). */
@@ -41,6 +41,16 @@ export function driveProviderError(e: unknown): Error {
   if (e.code === 'ERR_REAUTH_REQUIRED' || e.code === 'ERR_TOKEN_EXPIRED') return AppError.of('DRIVE_REAUTH_REQUIRED', 'Google Drive needs to be reconnected.')
   if (e.code === 'ERR_FILE_MISSING') return notFound('That file is no longer in Google Drive.')
   return new AppError(503, 'PROVIDER_UNAVAILABLE', 'Google Drive is unavailable right now. Try again in a moment.', { platform: 'drive', providerStatus: e.providerStatus ?? null })
+}
+
+export const driveReadOnly = () =>
+  AppError.of('DRIVE_READ_ONLY', 'Google Drive is connected read-only. Reconnect it to let Relay rename, delete and create folders.')
+
+/** A failed Drive edit: Google refusing it (no edit right on a shared file…) → 403, a vanished item → 404. */
+function driveEditError(e: unknown): Error {
+  if (isProviderError(e) && e.providerStatus === 403) return AppError.of('FORBIDDEN', 'Google Drive did not allow this change. You may not have edit access to that item.')
+  if (isProviderError(e) && e.providerStatus === 404) return notFound('That item is no longer in Google Drive.')
+  return driveProviderError(e)
 }
 
 /** Identity + tokens of a completed Google Drive consent (sandbox: synthesized). */
@@ -214,6 +224,8 @@ export class DriveService {
       email: existing?.googleEmail || user?.email || '',
       sub,
       tokens: { accessToken: `sandbox-access-${sub}`, refreshToken: `sandbox-refresh-${sub}`, expiresAt: new Date(this.clock.nowMs() + SANDBOX_TOKEN_TTL_MS) },
+      // Same grant as the live consent screen, so a sandbox (re)connect can edit too.
+      scope: `openid email ${DRIVE_FULL_SCOPE}`,
     }
   }
 
@@ -267,6 +279,85 @@ export class DriveService {
     await this.prisma.driveConnection.update({ where: { id: conn.id }, data: { contentFolderId: folderId, lastSyncedAt: this.clock.now() } })
     await this.index.enqueue({ kind: 'subtree', connectionId: conn.id, folderId })
     return this.state(ctx)
+  }
+
+  /* ── Edits (the full `drive` scope; DESIGN §5.3 "Drive") ──────────── */
+
+  /** `PATCH /api/drive/files/:id` — rename a media file in the customer's Drive. */
+  async renameFile(ctx: Pick<RequestContext, 'workspaceId'>, fileId: string, name: string): Promise<DriveFile> {
+    const conn = await this.requireEditable(ctx.workspaceId)
+    const row = await this.indexedFile(conn.id, fileId)
+    const item = await this.editDrive(() => this.drive.rename(this.index.creds(conn), fileId, name))
+    // A rename never moves the file: keep the indexed parent (a shared file's real parent is not in the index).
+    await this.index.apply(conn.id, [{ ...item, parents: [row.parentDriveId] }])
+    return toFileDto(await this.indexedFile(conn.id, fileId))
+  }
+
+  /**
+   * `DELETE /api/drive/files/:id` — to the Drive trash (restorable in Google Drive for 30 days). Refused while a post
+   * that is still to go out uses the file, which would otherwise fail to publish.
+   */
+  async trashFile(ctx: Pick<RequestContext, 'workspaceId'>, fileId: string): Promise<void> {
+    const conn = await this.requireEditable(ctx.workspaceId)
+    await this.indexedFile(conn.id, fileId)
+    const inUse = await this.prisma.post.count({
+      where: { workspaceId: ctx.workspaceId, deletedAt: null, media: { some: { driveFileId: fileId } }, targets: { some: { status: { in: ['scheduled', 'processing'] } } } },
+    })
+    if (inUse) throw AppError.of('CONFLICT', `${inUse === 1 ? 'A scheduled post uses' : `${inUse} scheduled posts use`} this file. Change their media or cancel them first.`)
+    await this.editDrive(() => this.drive.trash(this.index.creds(conn), fileId))
+    await this.index.apply(conn.id, [], [fileId])
+  }
+
+  /** `POST /api/drive/folders` — a new folder inside an indexed folder or My Drive. */
+  async createFolder(ctx: Pick<RequestContext, 'workspaceId'>, parentId: string, name: string): Promise<DriveFolder> {
+    if (isDriveView(parentId)) throw badRequest('Pick a folder — Shared with me, Recent and Starred are views, not folders.')
+    const conn = await this.requireEditable(ctx.workspaceId)
+    if (parentId !== DRIVE_ROOT_ID) await this.indexedFolder(conn.id, parentId)
+    const item = await this.editDrive(() => this.drive.createFolder(this.index.creds(conn), parentId, name))
+    await this.index.apply(conn.id, [{ ...item, parents: [parentId] }])
+    return this.folderDto(conn.id, item.id)
+  }
+
+  /** `PATCH /api/drive/folders/:id` — rename a folder (not My Drive). */
+  async renameFolder(ctx: Pick<RequestContext, 'workspaceId'>, folderId: string, name: string): Promise<DriveFolder> {
+    if (folderId === DRIVE_ROOT_ID || isDriveView(folderId)) throw badRequest('My Drive and the Drive views cannot be renamed.')
+    const conn = await this.requireEditable(ctx.workspaceId)
+    const row = await this.indexedFolder(conn.id, folderId)
+    const item = await this.editDrive(() => this.drive.rename(this.index.creds(conn), folderId, name))
+    await this.index.apply(conn.id, [{ ...item, parents: [row.parentDriveId ?? DRIVE_ROOT_ID] }])
+    return this.folderDto(conn.id, folderId)
+  }
+
+  private async requireEditable(workspaceId: string): Promise<DriveConnection> {
+    const conn = await this.requireConnected(workspaceId)
+    if (!canEditDrive(conn.scope)) throw driveReadOnly()
+    return conn
+  }
+
+  private async indexedFile(connectionId: string, fileId: string) {
+    const row = await this.prisma.driveFile.findUnique({ where: { connectionId_driveId: { connectionId, driveId: fileId } } })
+    if (!row || row.trashed) throw notFound('That file is no longer in Google Drive.')
+    return row
+  }
+
+  private async indexedFolder(connectionId: string, folderId: string) {
+    const row = await this.prisma.driveFolder.findUnique({ where: { connectionId_driveId: { connectionId, driveId: folderId } } })
+    if (!row) throw folderNotFound(folderId)
+    return row
+  }
+
+  private async folderDto(connectionId: string, folderId: string): Promise<DriveFolder> {
+    const folder = folderById(await this.folderRows(connectionId), folderId)
+    if (!folder) throw folderNotFound(folderId)
+    return folder
+  }
+
+  private async editDrive<T>(call: () => Promise<T>): Promise<T> {
+    try {
+      return await call()
+    } catch (e) {
+      throw driveEditError(e)
+    }
   }
 
   /* ── Helpers (also used by the media proxy and the publish pipeline) ── */

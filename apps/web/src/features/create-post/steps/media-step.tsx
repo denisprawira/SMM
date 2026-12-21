@@ -1,6 +1,7 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { ChevronRight, CircleCheck, ExternalLink, Loader2, Search, Trash2, TriangleAlert, Upload } from 'lucide-react'
+import { roleAtLeast } from '@smm/shared'
+import { ChevronRight, CircleCheck, ExternalLink, Loader2, Search, TriangleAlert, Upload } from 'lucide-react'
 import { Fragment, useRef, useState, type DragEvent } from 'react'
 import { toast } from 'sonner'
 import { GoogleDriveLogo } from '@/components/brand'
@@ -12,9 +13,11 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { MediaActions } from '@/features/drive/components/media-actions'
+import { useSession } from '@/features/session/api'
 import { PLATFORM_LABEL } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { accountsQueryOptions, driveFilesQueryOptions, driveStateQueryOptions, useDeleteLocalMedia, useUploadLocalMedia, type DriveFile } from '../api'
+import { accountsQueryOptions, driveFilesQueryOptions, driveStateQueryOptions, useUploadLocalMedia, type DriveFile } from '../api'
 import { StepBody } from '../components/step-body'
 import { MAX_IMAGES, toggleMedia, useDraft } from '../draft-store'
 import { compatNote, isCarousel, PLATFORM_ORDER, selectedMedia, type MediaType } from '../model'
@@ -34,7 +37,9 @@ export function MediaStep() {
   const { data: files } = useSuspenseQuery(driveFilesQueryOptions)
   const { data: drive } = useQuery(driveStateQueryOptions)
   const upload = useUploadLocalMedia()
-  const removeLocal = useDeleteLocalMedia()
+  const session = useSession()
+  // Drive edits need edit access to the Drive (full scope) and the editor role; device uploads only need to be listed.
+  const canEditDrive = !!drive?.canEdit && roleAtLeast(session.role, 'editor')
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
 
@@ -82,9 +87,9 @@ export function MediaStep() {
     }
   }
 
-  const onDeleteLocal = (file: DriveFile) => {
+  /** A deleted or trashed file leaves the draft too. */
+  const onRemoved = (file: DriveFile) => {
     if (draft.mediaIds.includes(file.id)) toggleMedia(file, files)
-    removeLocal.mutate(file.id)
   }
 
   const onDragOver = (e: DragEvent) => {
@@ -200,7 +205,8 @@ export function MediaStep() {
                 file={file}
                 selected={draft.mediaIds.includes(file.id)}
                 onToggle={() => onToggle(file)}
-                onDelete={file.source === 'local' ? () => onDeleteLocal(file) : undefined}
+                canEditDrive={canEditDrive}
+                onRemoved={() => onRemoved(file)}
               />
             ))}
           </div>
@@ -212,7 +218,7 @@ export function MediaStep() {
   )
 }
 
-function FileCard({ file, selected, onToggle, onDelete }: { file: DriveFile; selected: boolean; onToggle: () => void; onDelete?: () => void }) {
+function FileCard({ file, selected, onToggle, canEditDrive, onRemoved }: { file: DriveFile; selected: boolean; onToggle: () => void; canEditDrive: boolean; onRemoved: () => void }) {
   return (
     <label
       className={cn(
@@ -224,10 +230,11 @@ function FileCard({ file, selected, onToggle, onDelete }: { file: DriveFile; sel
         <Thumbnail tone={file.tone} kind={file.kind} src={file.thumbnailUrl} duration={file.duration} ratio={196 / 122} className="aspect-[196/122] h-auto w-full rounded-none" />
         <Checkbox checked={selected} onCheckedChange={onToggle} aria-label={`Select ${file.name}`} className="absolute top-2 left-2 focus-visible:ring-0" />
         {file.source === 'local' && (
-          <Badge className="pointer-events-none absolute top-2 right-2 bg-black/62 text-[10px] text-white backdrop-blur-xs">
+          <Badge className="pointer-events-none absolute bottom-2 left-2 bg-black/62 text-[10px] text-white backdrop-blur-xs">
             Device
           </Badge>
         )}
+        <MediaActions file={file} canEditDrive={canEditDrive} onRemoved={onRemoved} appearance="overlay" className="absolute top-2 right-2" />
       </span>
       <span className="flex min-w-0 items-center gap-1 px-2.5 pt-2 pb-2.5">
         <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
@@ -243,22 +250,6 @@ function FileCard({ file, selected, onToggle, onDelete }: { file: DriveFile; sel
             <span className="truncate text-caption text-tertiary">{file.kind === 'video' ? `${file.format} · ${file.duration ?? '0:00'}` : `${file.format} · ${file.resolution}`}</span>
           )}
         </span>
-        {onDelete && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label={`Delete ${file.name}`}
-            onClick={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-              onDelete()
-            }}
-            className="size-7 shrink-0 text-tertiary opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100"
-          >
-            <Trash2 className="size-3.5" />
-          </Button>
-        )}
       </span>
     </label>
   )

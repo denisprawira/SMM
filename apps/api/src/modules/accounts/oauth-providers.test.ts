@@ -72,7 +72,7 @@ describe('consent URLs', () => {
       'https://www.googleapis.com/auth/youtube.readonly',
       'https://www.googleapis.com/auth/yt-analytics.readonly',
     ])
-    expect(new URL(new GoogleDriveOAuthProvider(deps).authorizeUrl({ state: 'st', redirectUri })).searchParams.get('scope')).toBe('openid email https://www.googleapis.com/auth/drive.readonly')
+    expect(new URL(new GoogleDriveOAuthProvider(deps).authorizeUrl({ state: 'st', redirectUri })).searchParams.get('scope')).toBe('openid email https://www.googleapis.com/auth/drive')
   })
 
   it('TikTok: client_key and comma-separated scopes', () => {

@@ -213,3 +213,42 @@ export function useChangeDriveFolder() {
     onSettled: () => cache.refresh(),
   })
 }
+
+/* ── Edits (full `drive` scope; editor and above) ──────────────────── */
+
+/** The server's message when there is one (read-only Drive, a scheduled post uses the file, no edit right…). */
+const editFailed = (what: string) => (e: unknown) => toast.error(`Couldn’t ${what}`, { description: e instanceof Error && e.message ? e.message : 'Please try again.' })
+
+/** Rename a media file in Google Drive. Not optimistic: Google can refuse (a shared file without edit access). */
+export function useRenameDriveFile() {
+  const cache = useDriveCache()
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => apiRequest<DriveFile>(`/api/drive/files/${encodeURIComponent(id)}`, { method: 'PATCH', json: { name } }),
+    onError: editFailed('rename the file'),
+    onSuccess: (f) => toast.success('File renamed', { description: f.name }),
+    onSettled: () => cache.refresh(),
+  })
+}
+
+/** Move a media file to the Google Drive trash (restorable there for 30 days). */
+export function useTrashDriveFile() {
+  const cache = useDriveCache()
+  return useMutation({
+    mutationFn: (id: string) => apiRequest<void>(`/api/drive/files/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onError: editFailed('delete the file'),
+    onSuccess: () => toast.success('Moved to the Google Drive trash', { description: 'You can restore it from the trash in Google Drive for 30 days.' }),
+    onSettled: () => cache.refresh(),
+  })
+}
+
+/** New folder in Google Drive, inside `parentId` (`root` = My Drive). */
+export function useCreateDriveFolder() {
+  const cache = useDriveCache()
+  return useMutation({
+    mutationFn: ({ parentId, name }: { parentId: string; name: string }) => apiRequest<DriveFolder>('/api/drive/folders', { method: 'POST', json: { parentId, name } }),
+    onError: editFailed('create the folder'),
+    onSuccess: (f) => toast.success('Folder created', { description: f.name }),
+    onSettled: () => cache.refresh(),
+  })
+}
+
