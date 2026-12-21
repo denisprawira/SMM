@@ -22,7 +22,7 @@ import {
   type DriveFolder,
   type DriveListing,
 } from '@/features/drive/api'
-import { MediaActions } from '@/features/drive/components/media-actions'
+import { MediaActions, TrashSelectedButton } from '@/features/drive/components/media-actions'
 import { NameDialog } from '@/features/drive/components/name-dialog'
 import { browserMeta, formatDuration, formatTotal } from '@/features/drive/format'
 import { useSession } from '@/features/session/api'
@@ -244,6 +244,15 @@ export function BrowseDriveDialog() {
           </p>
           <p className="hidden min-w-0 truncate text-body-sm text-tertiary lg:block">· Files stay in your Drive — Relay keeps a reference only</p>
           <span className="flex-1" />
+          <TrashSelectedButton
+            ids={selected}
+            canEditDrive={canEditDrive}
+            onTrashed={(ids) => {
+              setSelected((s) => s.filter((id) => !ids.includes(id)))
+              setFocusId(null)
+            }}
+            className="h-9 px-3.5"
+          />
           <DialogClose asChild>
             <Button variant="outline" className="hidden sm:inline-flex">
               Cancel

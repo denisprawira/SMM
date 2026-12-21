@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { driveQueryOptions, fileTotal, syncedAgo, useConnectDrive, useCreateDriveFolder, useSyncDrive, type DriveFile, type DriveState } from '@/features/drive/api'
 import { ChangeFolderDialog } from '@/features/drive/components/change-folder-dialog'
-import { MediaActions } from '@/features/drive/components/media-actions'
+import { MediaActions, TrashSelectedButton } from '@/features/drive/components/media-actions'
 import { NameDialog } from '@/features/drive/components/name-dialog'
 import { useSession } from '@/features/session/api'
 import { driveFileUrl, formatCount, formatDuration, formatShortDate, formatSize, formatTotal } from '@/features/drive/format'
@@ -93,6 +93,7 @@ function ConnectedLibrary({
   const onRemoved = (id: string) => {
     if (selection.ids.includes(id)) selection.toggle(id)
   }
+  const onTrashed = (ids: string[]) => selection.set(selection.ids.filter((id) => !ids.includes(id)))
   const isMobile = useMediaQuery('(max-width: 767px)')
   const [folderOpen, setFolderOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -205,6 +206,7 @@ function ConnectedLibrary({
           onClear={selection.clear}
           onPreview={() => setPreviewOpen(true)}
           onCreate={createPost}
+          trash={<TrashSelectedButton ids={selected.map((f) => f.id)} canEditDrive={canEditDrive} onTrashed={onTrashed} />}
         />
       )}
 
@@ -237,6 +239,7 @@ function ConnectedLibrary({
           <Button variant="ghost" size="icon-sm" aria-label="Clear selection" onClick={selection.clear} className="text-white/70 hover:bg-white/10 hover:text-white">
             <X />
           </Button>
+          <TrashSelectedButton ids={selected.map((f) => f.id)} canEditDrive={canEditDrive} onTrashed={onTrashed} compact />
           <Button size="sm" onClick={createPost}>
             <Send />
             Create Post
@@ -440,6 +443,7 @@ function SelectionBar({
   onClear,
   onPreview,
   onCreate,
+  trash,
 }: {
   files: DriveFile[]
   visible: DriveFile[]
@@ -448,6 +452,8 @@ function SelectionBar({
   onClear: () => void
   onPreview: () => void
   onCreate: () => void
+  /** "Move N to trash" (only with edit access to the Drive). */
+  trash?: React.ReactNode
 }) {
   const allVisible = visible.length > 0 && visible.every((f) => selectedIds.includes(f.id))
   const totalMb = files.reduce((sum, f) => sum + f.sizeMb, 0)
@@ -466,6 +472,7 @@ function SelectionBar({
         Clear
       </Button>
       <span className="min-w-0 flex-1" />
+      {trash}
       <Button variant="outline" size="sm" onClick={onPreview}>
         <Eye />
         Preview
