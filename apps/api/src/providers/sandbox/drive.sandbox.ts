@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { subtreeIds } from '@smm/shared/drive'
 import type { DriveConnection, DriveFile, DriveFolder } from '../../generated/prisma/client.js'
@@ -58,7 +59,8 @@ const folderItem = (f: DriveFolder): DriveItem => ({
 })
 
 /**
- * Sandbox Drive (DESIGN §6.3): serves the seeded index, never changes (sync reports 0 changes), and streams synthetic
+ * Sandbox Drive (DESIGN §6.3): serves the seeded index, never changes on its own (sync reports 0 changes; edits made in
+ * Relay go straight to the index), and streams synthetic
  * zero bytes for `open()` honouring `range`. Ids starting `gen_` are the generated seed posts' files, which live
  * outside the content folder: `get()` and `open()` resolve them from the post's media snapshot (REVIEW W3-3), so the
  * publish preflight and the stream agree. Unknown ids → `ERR_FILE_MISSING`; a disconnected Drive → reauth.
@@ -124,6 +126,21 @@ export class SandboxDriveProvider implements DriveProvider {
       ...(media.durationSec != null ? { durationSec: media.durationSec } : {}),
       trashed: false,
     }
+  }
+
+  async rename(c: DriveCreds, fileId: string, name: string): Promise<DriveItem> {
+    const item = await this.get(c, fileId)
+    if (!item) throw new ProviderError('ERR_FILE_MISSING', false, { file: fileId }, 404, `Drive file ${fileId} not found`)
+    return { ...item, name, ...(item.mimeType === DRIVE_FOLDER_MIME ? {} : { modifiedAt: this.deps.clock.now() }) }
+  }
+
+  async trash(c: DriveCreds, fileId: string): Promise<void> {
+    if (!(await this.get(c, fileId))) throw new ProviderError('ERR_FILE_MISSING', false, { file: fileId }, 404, `Drive file ${fileId} not found`)
+  }
+
+  async createFolder(c: DriveCreds, parentId: string, name: string): Promise<DriveItem> {
+    await this.connection(c)
+    return { id: `sbx_folder_${randomBytes(6).toString('hex')}`, name, mimeType: DRIVE_FOLDER_MIME, parents: [parentId], modifiedAt: this.deps.clock.now(), modifiedByName: '', starred: false, sharedWithMe: false, trashed: false }
   }
 
   async open(c: DriveCreds, fileId: string, range?: { start: number; end?: number }) {

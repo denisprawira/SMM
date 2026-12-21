@@ -6,7 +6,8 @@ const AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
 
-export const DRIVE_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/drive.readonly']
+/** Full `drive`: the Library renames and trashes the customer's files and creates folders (a Google restricted scope). */
+export const DRIVE_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/drive']
 
 type GoogleTokenResponse = { access_token: string; expires_in?: number; refresh_token?: string; scope?: string; id_token?: string; token_type?: string }
 
@@ -98,7 +99,7 @@ export abstract class GoogleOAuthBase implements OAuthProvider {
 }
 
 /**
- * Google Drive (DESIGN §6.4): `drive.readonly` + `openid email`. The Drive package reads the Google account through
+ * Google Drive (DESIGN §6.4): `drive` + `openid email`. The Drive package reads the Google account through
  * `DriveProvider.about()`, so the exchange returns no profiles.
  */
 export class GoogleDriveOAuthProvider extends GoogleOAuthBase {

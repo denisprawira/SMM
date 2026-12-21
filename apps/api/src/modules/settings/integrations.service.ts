@@ -6,7 +6,7 @@ import type { RequestContext } from '../../common/request-context.js'
 import { PrismaService } from '../../infra/prisma/prisma.service.js'
 import { folderPath, platformIntegrations } from './settings-format.js'
 
-/** Relay asks for `drive.readonly`; only a full `drive` grant would change the wording. */
+/** Relay asks for the full `drive` scope; connections made before that keep `drive.readonly` until reconnected. */
 const FULL_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive'
 
 /** Key order: autoRetry, stagger, requireApproval. */

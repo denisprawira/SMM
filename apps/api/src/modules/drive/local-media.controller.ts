@@ -1,11 +1,11 @@
 import { pipeline } from 'node:stream/promises'
-import { Controller, Delete, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
-import { DriveFilesSchema, type DriveFile } from '@smm/shared/drive'
+import { Controller, Delete, Get, HttpCode, Patch, Post, Req, Res } from '@nestjs/common'
+import { DriveFileSchema, DriveFilesSchema, RenameMediaBodySchema, type DriveFile, type RenameMediaBody } from '@smm/shared/drive'
 import type { Request, Response } from 'express'
 import { Ctx, type RequestContext } from '../../common/request-context.js'
 import { ResponseSchema } from '../../common/response-schema.js'
 import { Roles } from '../../common/roles.decorator.js'
-import { IdParam } from '../../common/zod.decorators.js'
+import { IdParam, ZBody } from '../../common/zod.decorators.js'
 import { LocalMediaService } from './local-media.service.js'
 
 const header = (req: Request, name: string): string | undefined => {
@@ -47,6 +47,13 @@ export class LocalMediaController {
     const image = await this.local.openThumbnail(ctx, id)
     res.set({ 'Content-Type': image.mimeType, 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' })
     await pipeline(image.stream, res)
+  }
+
+  @Patch(':id')
+  @Roles('contributor')
+  @ResponseSchema(DriveFileSchema)
+  rename(@Ctx() ctx: RequestContext, @IdParam() id: string, @ZBody(RenameMediaBodySchema) body: RenameMediaBody): Promise<DriveFile> {
+    return this.local.rename(ctx, id, body.name)
   }
 
   @Delete(':id')

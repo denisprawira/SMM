@@ -192,6 +192,16 @@ export class DriveIndexService {
     if (!conn.changesPageToken) return this.fullIndex(connectionId)
     const creds = this.creds(conn)
     const { items, removed, nextPageToken } = await this.drive.changes(creds, conn.changesPageToken)
+    const changed = await this.apply(connectionId, items, removed)
+    await this.prisma.driveConnection.update({ where: { id: connectionId }, data: { changesPageToken: nextPageToken, lastSyncedAt: this.clock.now() } })
+    return changed
+  }
+
+  /**
+   * Writes changed Drive items (folders and media; parent = first parent) and removes deleted ids, then recomputes the
+   * folder aggregates when anything changed. Used by the Changes API sync and right after an edit made in Relay.
+   */
+  async apply(connectionId: string, items: DriveItem[], removed: string[] = []): Promise<number> {
     let changed = 0
     if (removed.length) {
       changed += (await this.prisma.driveFile.deleteMany({ where: { connectionId, driveId: { in: removed } } })).count
@@ -218,7 +228,6 @@ export class DriveIndexService {
       changed++
     }
     if (changed > 0) await this.recomputeAggregates(connectionId)
-    await this.prisma.driveConnection.update({ where: { id: connectionId }, data: { changesPageToken: nextPageToken, lastSyncedAt: this.clock.now() } })
     return changed
   }
 
