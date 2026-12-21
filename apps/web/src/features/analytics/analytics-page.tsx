@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Topbar } from '@/components/layout/topbar'
 import { StatStrip } from '@/components/stat-strip'
 import { PageContent, PageHeader } from '@/components/page'
+import { Card } from '@/components/ui/card'
 import { appNow } from '@/lib/clock'
 import { PLATFORM_LABEL } from '@/lib/types'
 import { accountLabel, analyticsQueryOptions, resolveFilters, useAnalyticsMeta, type AnalyticsData, type SortKey } from './api'
@@ -59,16 +60,19 @@ export function AnalyticsPage() {
             {failing.map((p) => (
               <ApiErrorCard key={p} platform={p} sync={data.sync[p]} now={now} />
             ))}
-            <MetricsRow data={data} />
+            {/* Lead panel: the period's figures over the views trend, each platform's share beside it in the chart's colours. */}
+            <Card>
+              <MetricsRow data={data} className="rounded-none border-0 border-b" />
+              <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
+                <ViewsOverTimeCard lead daily={data.daily} platforms={data.platforms} loading={refreshing} />
+                <PerformanceByPlatformCard bare rows={data.byPlatform} loading={refreshing} className="border-t xl:border-t-0 xl:border-l" />
+              </div>
+            </Card>
             <div className="grid gap-4 xl:grid-cols-2">
-              <ViewsOverTimeCard daily={data.daily} platforms={data.platforms} loading={refreshing} />
               <EngagementOverTimeCard daily={data.daily} loading={refreshing} />
-            </div>
-            <div className="grid items-start gap-4 xl:grid-cols-2">
               <PublishingFrequencyCard daily={data.daily} loading={refreshing} />
-              <PerformanceByPlatformCard rows={data.byPlatform} loading={refreshing} />
             </div>
-            <PlatformComparisonCard rows={data.byPlatform} description={`${period} · ${scope}`} />
+            <PlatformComparisonCard rows={data.byPlatform} description={`${period}, ${scope}`} />
             <TopContentCard rows={data.content} sort={sort} onSortChange={setSort} />
           </>
         )}
@@ -79,13 +83,14 @@ export function AnalyticsPage() {
 
 /* ── KPI row ───────────────────────────────────────────────────────── */
 
-function MetricsRow({ data }: { data: AnalyticsData }) {
+function MetricsRow({ data, className }: { data: AnalyticsData; className?: string }) {
   const m = data.metrics
   const pct = (d: number | null) => (d === null ? '—' : signedPct(d))
   const reachNote = data.reachExcludes.length ? `excl. ${data.reachExcludes.map((p) => PLATFORM_LABEL[p]).join(', ')}` : 'vs prev.'
   const delta = (d: number | null, text: string) => ({ trend: trendOf(d), delta: text })
   return (
     <StatStrip
+      className={className}
       layout="grid-cols-2 md:grid-cols-4 xl:flex"
       items={[
         { label: 'Views', value: compact(m.views.value ?? 0), ...delta(m.views.delta, pct(m.views.delta)), note: 'vs prev.' },
@@ -113,18 +118,20 @@ export function AnalyticsPending() {
       <PageContent className="xl:gap-5">
         <AnalyticsHeader />
         <AnalyticsFilterBar now={now} />
-        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4 md:gap-3 xl:flex" role="status" aria-label="Loading metrics">
-          {Array.from({ length: 7 }, (_, i) => (
-            <MetricSkeleton key={i} className="xl:flex-1" />
-          ))}
-        </div>
+        <Card>
+          <div className="-mt-px -ml-px grid grid-cols-2 border-b md:grid-cols-4 xl:flex" role="status" aria-label="Loading metrics">
+            {Array.from({ length: 7 }, (_, i) => (
+              <MetricSkeleton key={i} />
+            ))}
+          </div>
+          <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
+            <ChartSkeleton bare className="h-[352px]" />
+            <ChartSkeleton bare className="h-[352px] border-t xl:border-t-0 xl:border-l" />
+          </div>
+        </Card>
         <div className="grid gap-4 xl:grid-cols-2">
           <ChartSkeleton className="h-[312px]" />
           <ChartSkeleton className="h-[312px]" />
-        </div>
-        <div className="grid items-start gap-4 xl:grid-cols-2">
-          <ChartSkeleton className="h-[272px]" />
-          <ChartSkeleton className="h-[220px]" />
         </div>
         <TableSkeleton rows={4} />
         <TableSkeleton rows={5} />

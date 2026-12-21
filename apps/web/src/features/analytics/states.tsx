@@ -13,23 +13,25 @@ import { relativeTime } from './format'
 /** Figma States 30:965 bar heights (of a 120px plot), repeated to fill wide cards. */
 const BARS = [60, 90, 40, 110, 70, 95, 50, 80, 100, 65]
 
-/** Figma "Chart loading skeleton" (States 30:965). */
-export function ChartSkeleton({ className }: { className?: string }) {
+/** Figma "Chart loading skeleton" (States 30:965). `bare`: a section inside a larger card, not a card of its own. */
+export function ChartSkeleton({ className, bare }: { className?: string; bare?: boolean }) {
+  const Surface = bare ? 'div' : Card
   return (
-    <Card role="status" aria-label="Loading chart" className={cn('min-h-[186px] gap-4 p-5', className)}>
+    <Surface role="status" aria-label="Loading chart" className={cn('flex min-h-[186px] min-w-0 flex-col gap-4 p-5', className)}>
       <Skeleton className="h-3 w-[140px] shrink-0 rounded-sm" />
       <div className="flex min-h-[120px] flex-1 items-end gap-2 overflow-hidden">
         {[...BARS, ...BARS].map((h, i) => (
           <Skeleton key={i} className="w-7 shrink-0 rounded-sm" style={{ height: `${(h / 120) * 100}%` }} />
         ))}
       </div>
-    </Card>
+    </Surface>
   )
 }
 
+/** One cell of the loading stat strip (same box as a `StatStrip` cell). */
 export function MetricSkeleton({ className }: { className?: string }) {
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card px-3.5 pt-4 pb-3.5 shadow-xs', className)}>
+    <div className={cn('flex min-w-0 flex-1 flex-col gap-1.5 border-t border-l px-4 py-3.5', className)}>
       <Skeleton className="my-[3px] h-3 w-16 rounded-sm" />
       <Skeleton className="my-1.5 h-[22px] w-20 rounded-sm" />
       <Skeleton className="h-4 w-24 rounded-sm" />
