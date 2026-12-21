@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronDown, ChevronUp, Info } from 'lucide-react'
+import { ChevronDown, ChevronUp, Info } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { PlatformLogo } from '@/components/platform-logo'
 import { SegmentedControl } from '@/components/segmented-control'
@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { PLATFORM_LABEL, type Platform } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { listFormat, SORT_KEYS, SORT_LABEL, type ContentRow, type PlatformRow, type SortKey } from './api'
+import { ChartSurface } from './charts'
 import { compact, kOne, kWhole, percent, shortDate } from './format'
 import { ChartSkeleton } from './states'
 
@@ -35,44 +36,47 @@ const BREAKDOWN_OPTIONS = [
   { value: 'engagement', label: 'Engagement' },
 ] as const
 
-export function PerformanceByPlatformCard({ rows, loading, className }: { rows: PlatformRow[]; loading?: boolean; className?: string }) {
+/**
+ * Each platform's share of views (or engagements) with its engagement rate: name and figures over a bar in the
+ * platform's colour, the same colours as the views chart. `bare`: a section of the lead panel, not a card of its own.
+ */
+export function PerformanceByPlatformCard({ rows, loading, bare, className }: { rows: PlatformRow[]; loading?: boolean; bare?: boolean; className?: string }) {
   const [metric, setMetric] = useState<Breakdown>('views')
-  if (loading) return <ChartSkeleton className={cn('h-[220px]', className)} />
+  if (loading) return <ChartSkeleton bare={bare} className={cn('h-[352px]', className)} />
   const value = (r: PlatformRow) => (metric === 'views' ? r.views : r.engagements)
   const sorted = [...rows].sort((a, b) => value(b) - value(a))
   const max = Math.max(...sorted.map(value), 1)
+  const toggle = <SegmentedControl aria-label="Breakdown metric" value={metric} options={BREAKDOWN_OPTIONS} onValueChange={setMetric} />
   return (
-    <Card className={className}>
-      <CardHeader className="max-sm:grid-cols-1">
+    <ChartSurface bare={bare} className={className}>
+      <CardHeader className={cn(!bare && 'max-sm:grid-cols-1')}>
         <CardTitle className="col-start-1">Performance by platform</CardTitle>
-        <CardDescription className="col-start-1">{metric === 'views' ? 'Share of views' : 'Share of engagements'} · engagement rate</CardDescription>
-        <CardAction className={stackActionOnMobile}>
-          <SegmentedControl aria-label="Breakdown metric" value={metric} options={BREAKDOWN_OPTIONS} onValueChange={setMetric} />
-        </CardAction>
+        <CardDescription className="col-start-1">{metric === 'views' ? 'Share of views' : 'Share of engagements'}, with engagement rate</CardDescription>
+        {!bare && <CardAction className={stackActionOnMobile}>{toggle}</CardAction>}
       </CardHeader>
+      {/* A narrow column has no room beside the title: the toggle goes under it. */}
+      {bare && <div className="px-5 pb-4">{toggle}</div>}
       <ul className="flex flex-col gap-4 px-5 pt-1 pb-5">
         {sorted.map((r) => (
-          <li key={r.platform} className="flex items-center gap-3">
-            <div className="flex w-[120px] shrink-0 items-center gap-2 max-sm:w-[100px]">
+          <li key={r.platform} className="flex flex-col gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <PlatformLogo platform={r.platform} size={18} />
-              <span className="truncate text-body-sm font-medium text-foreground">{PLATFORM_LABEL[r.platform]}</span>
+              <span className="min-w-0 flex-1 truncate text-body-sm font-medium text-foreground">{PLATFORM_LABEL[r.platform]}</span>
+              <span className="text-body-sm font-medium whitespace-nowrap text-foreground tabular-nums">{metric === 'views' ? kWhole(r.views) : compact(r.engagements)}</span>
+              <span className="w-11 shrink-0 text-right text-caption text-tertiary tabular-nums">{percent(r.engRate)}</span>
             </div>
-            <Progress value={(value(r) / max) * 100} aria-label={`${PLATFORM_LABEL[r.platform]} ${metric}`} className={cn('h-2.5 min-w-0 flex-1', BAR_FILL[r.platform])} />
-            <div className="flex w-[110px] shrink-0 items-center justify-end gap-2 whitespace-nowrap max-sm:w-[92px]">
-              <span className="text-body-sm font-medium text-foreground">{metric === 'views' ? kWhole(r.views) : compact(r.engagements)}</span>
-              <span className="text-caption text-tertiary">{percent(r.engRate)}</span>
-            </div>
+            <Progress value={(value(r) / max) * 100} aria-label={`${PLATFORM_LABEL[r.platform]} ${metric}`} className={cn('h-2', BAR_FILL[r.platform])} />
           </li>
         ))}
       </ul>
-    </Card>
+    </ChartSurface>
   )
 }
 
 /* ── Platform comparison ───────────────────────────────────────────── */
 
 const head = 'h-9 px-0 text-right text-caption font-medium text-tertiary'
-const cell = 'px-0 py-0 text-right text-body-sm text-muted-foreground'
+const cell = 'px-0 py-0 text-right text-body-sm text-muted-foreground tabular-nums'
 
 function comparisonNote(rows: PlatformRow[]) {
   const noun = (list: Platform[]) => `${listFormat(list.map((p) => PLATFORM_LABEL[p]))} ${list.length === 1 ? 'doesn’t' : 'don’t'}`
@@ -190,7 +194,7 @@ export function TopContentCard({ rows, sort, onSortChange, className }: { rows: 
           </Select>
           {sorted.length > TOP_N && (
             <Button variant="ghost" size="sm" aria-expanded={expanded} onClick={() => setExpanded((e) => !e)}>
-              {expanded ? <ChevronUp /> : <ArrowRight />}
+              {expanded ? <ChevronUp /> : <ChevronDown />}
               {expanded ? `Top ${TOP_N}` : 'View all'}
             </Button>
           )}

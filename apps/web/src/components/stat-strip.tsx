@@ -35,11 +35,11 @@ export function StatStrip({ items, className, layout = 'grid-cols-2 md:flex' }: 
         const body = (
           <>
             <span className="truncate text-body-sm text-muted-foreground">{item.label}</span>
-            <span className="text-metric whitespace-nowrap text-foreground">{item.value}</span>
+            <span className="text-metric whitespace-nowrap text-foreground tabular-nums">{item.value}</span>
             {(item.delta || item.note) && (
               <span className="flex min-w-0 items-center gap-1.5 text-caption">
                 {item.delta && (
-                  <span className={cn('shrink-0 font-medium', item.tone === 'warning' ? 'text-warning-text' : DELTA_TONE[item.trend ?? 'neutral'])}>{item.delta}</span>
+                  <span className={cn('shrink-0 font-medium tabular-nums', item.tone === 'warning' ? 'text-warning-text' : DELTA_TONE[item.trend ?? 'neutral'])}>{item.delta}</span>
                 )}
                 {item.note && <span className="truncate text-tertiary">{item.note}</span>}
               </span>
@@ -52,7 +52,12 @@ export function StatStrip({ items, className, layout = 'grid-cols-2 md:flex' }: 
           item.className,
         )
         return item.onClick ? (
-          <button key={item.label} type="button" onClick={item.onClick} className={cn(cell, 'transition-colors hover:bg-subtle')}>
+          <button
+            key={item.label}
+            type="button"
+            onClick={item.onClick}
+            className={cn(cell, 'transition-colors outline-none hover:bg-subtle focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset active:bg-muted')}
+          >
             {body}
           </button>
         ) : (

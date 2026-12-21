@@ -1,6 +1,6 @@
 import { getRouteApi } from '@tanstack/react-router'
 import { format, parseISO } from 'date-fns'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import type { DateRange } from 'react-day-picker'
 import { PlatformLogo } from '@/components/platform-logo'
@@ -155,7 +155,7 @@ function DateRangePicker({
         />
         <div className="flex items-center gap-2 border-t bg-canvas px-3 py-2.5">
           <p className="min-w-0 flex-1 truncate text-caption text-tertiary">
-            {complete ? `${rangeLabel(toIso(draft.from!), toIso(draft.to!))} · ${daysBetween(draft.from!, draft.to!)} days` : `Pick a start and end date (up to ${MAX_RANGE_DAYS} days)`}
+            {complete ? `${rangeLabel(toIso(draft.from!), toIso(draft.to!))} (${daysBetween(draft.from!, draft.to!)} days)` : `Pick a start and end date (up to ${MAX_RANGE_DAYS} days)`}
           </p>
           <Button variant="ghost" size="sm" onClick={() => handleOpenChange(false)}>
             Cancel
@@ -176,24 +176,23 @@ function DateRangePicker({
   )
 }
 
-/** Figma "Data refreshed 14 min ago" — click to re-sync every platform. */
+/** Figma "Data refreshed 14 min ago": a quiet button (with its refresh icon, so it reads as one) that re-syncs every platform. */
 function RefreshStatus({ refreshedAt, now }: { refreshedAt?: number; now: number }) {
   const refresh = useRefreshAnalytics()
   if (refreshedAt === undefined) return <Skeleton className="h-3 w-36 rounded-sm" />
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           disabled={refresh.isPending}
           onClick={() => refresh.mutate()}
-          className={cn(
-            'rounded-sm text-caption whitespace-nowrap text-tertiary outline-none hover:text-muted-foreground focus-visible:ring-[3px] focus-visible:ring-ring/20 disabled:cursor-progress',
-            refresh.isPending && 'animate-pulse',
-          )}
+          className="font-normal whitespace-nowrap text-muted-foreground disabled:cursor-progress"
         >
+          <RefreshCw aria-hidden className={cn(refresh.isPending && 'motion-safe:animate-spin')} />
           {refresh.isPending ? 'Refreshing data from each platform…' : `Data refreshed ${relativeTime(refreshedAt, now)}`}
-        </button>
+        </Button>
       </TooltipTrigger>
       <TooltipContent>Refresh now</TooltipContent>
     </Tooltip>

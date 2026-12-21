@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, LineChart, Rectangle, XAxis, YAxis, type BarShapeProps } from 'recharts'
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { PLATFORM_LABEL, type Platform } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import type { DailyPoint } from './api'
@@ -36,6 +37,14 @@ export function ChartCardHeader({ title, description, legend, action }: { title:
     </>
   )
 }
+
+/** A card, or (`bare`) a plain section of a larger card, so a panel never nests one card in another. */
+export function ChartSurface({ bare, className, children }: { bare?: boolean; className?: string; children: ReactNode }) {
+  return bare ? <section className={cn('flex min-w-0 flex-col', className)}>{children}</section> : <Card className={className}>{children}</Card>
+}
+
+/** Recharts draws its series in on mount; it doesn't when the reader asked for reduced motion. */
+const useChartAnimation = () => !useMediaQuery('(prefers-reduced-motion: reduce)')
 
 /** Data max × 1.14, split into quarters — reproduces Figma's 36K / 4.1K axes. */
 function quarterTicks(max: number) {
@@ -103,31 +112,33 @@ const PLATFORM_COLOR: Record<Platform, string> = {
 }
 const viewsConfig = Object.fromEntries(Object.entries(PLATFORM_COLOR).map(([p, color]) => [p, { label: PLATFORM_LABEL[p as Platform], color }])) satisfies ChartConfig
 
-export function ViewsOverTimeCard({ daily, platforms, loading, className }: { daily: DailyPoint[]; platforms: Platform[]; loading?: boolean; className?: string }) {
-  if (loading) return <ChartSkeleton className={cn('h-[312px]', className)} />
+/** `lead`: the page's main chart, a taller plot set as a section of the lead panel (no card of its own). */
+export function ViewsOverTimeCard({ daily, platforms, loading, lead, className }: { daily: DailyPoint[]; platforms: Platform[]; loading?: boolean; lead?: boolean; className?: string }) {
+  const animate = useChartAnimation()
+  if (loading) return <ChartSkeleton bare={lead} className={cn(lead ? 'h-[352px]' : 'h-[312px]', className)} />
   const max = Math.max(...daily.flatMap((d) => platforms.map((p) => d[p] ?? 0)))
   const ticks = quarterTicks(max)
   return (
-    <Card className={className}>
+    <ChartSurface bare={lead} className={className}>
       <ChartCardHeader
         title="Views over time"
         description={platforms.length === 1 ? PLATFORM_LABEL[platforms[0]] : 'By platform'}
         legend={platforms.map((p) => ({ color: PLATFORM_COLOR[p], label: PLATFORM_LABEL[p] }))}
       />
       <div className="px-5 pb-4">
-        <ChartContainer config={viewsConfig} className={cn(containerClass, 'h-[220px]')} aria-label="Daily views by platform">
+        <ChartContainer config={viewsConfig} className={cn(containerClass, lead ? 'h-[260px]' : 'h-[220px]')} aria-label="Daily views by platform">
           <LineChart data={daily} margin={{ top: 9, right: 0, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <YAxis width={44} domain={[0, ticks[4]]} ticks={ticks} axisLine={false} tickLine={false} tick={<ValueTick format={kTick(ticks[4])} />} />
             <XAxis dataKey="date" ticks={dateTicks(daily, 5)} interval={0} height={21} tickSize={0} tickMargin={0} axisLine={false} tickLine={false} tick={<DateTick dy={17} />} />
             <ChartTooltip cursor={{ stroke: 'var(--border-strong)' }} content={<ChartTooltipContent labelFormatter={tooltipDate} formatter={tooltipRow(viewsConfig, (v) => v.toLocaleString('en-US'))} />} />
             {platforms.map((p) => (
-              <Line key={p} dataKey={p} type="monotone" stroke={`var(--color-${p})`} strokeWidth={2} dot={false} activeDot={{ r: 3 }} />
+              <Line key={p} dataKey={p} type="monotone" stroke={`var(--color-${p})`} strokeWidth={2} dot={false} activeDot={{ r: 3 }} isAnimationActive={animate} />
             ))}
           </LineChart>
         </ChartContainer>
       </div>
-    </Card>
+    </ChartSurface>
   )
 }
 
@@ -138,10 +149,21 @@ const engagementConfig = {
   rate: { label: 'Eng. rate', color: 'var(--chart-3)' },
 } satisfies ChartConfig
 
-/** The rate line shares the plot on a hidden 0–16% axis. */
+/** The rate line has its own 0–16% scale on the right; its quarters sit on the same grid lines as the counts. */
 const RATE_DOMAIN: [number, number] = [0, 16]
+const RATE_TICKS = [0, 4, 8, 12, 16]
+
+/** Rate labels in the right gutter, vertically centred on their grid line. */
+function RateTick({ x = 0, y = 0, payload }: TickProps) {
+  return (
+    <text x={x} y={y} dy={4} textAnchor="start" className="fill-tertiary text-caption">
+      {`${payload?.value ?? 0}%`}
+    </text>
+  )
+}
 
 export function EngagementOverTimeCard({ daily, loading, className }: { daily: DailyPoint[]; loading?: boolean; className?: string }) {
+  const animate = useChartAnimation()
   if (loading) return <ChartSkeleton className={cn('h-[312px]', className)} />
   const ticks = quarterTicks(Math.max(...daily.map((d) => d.engagements)))
   return (
@@ -159,14 +181,14 @@ export function EngagementOverTimeCard({ daily, loading, className }: { daily: D
           <ComposedChart data={daily} margin={{ top: 9, right: 0, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <YAxis width={44} domain={[0, ticks[4]]} ticks={ticks} axisLine={false} tickLine={false} tick={<ValueTick format={kTick(Math.min(ticks[4], 9999))} />} />
-            <YAxis yAxisId="rate" orientation="right" hide domain={RATE_DOMAIN} />
+            <YAxis yAxisId="rate" orientation="right" width={36} domain={RATE_DOMAIN} ticks={RATE_TICKS} axisLine={false} tickLine={false} tick={<RateTick />} />
             <XAxis dataKey="date" ticks={dateTicks(daily, 5)} interval={0} height={21} tickSize={0} tickMargin={0} axisLine={false} tickLine={false} tick={<DateTick dy={17} />} />
             <ChartTooltip
               cursor={{ stroke: 'var(--border-strong)' }}
               content={<ChartTooltipContent labelFormatter={tooltipDate} formatter={tooltipRow(engagementConfig, (v, k) => (k === 'rate' ? `${v.toFixed(1)}%` : v.toLocaleString('en-US')))} />}
             />
-            <Area dataKey="engagements" type="monotone" stroke="var(--color-engagements)" strokeWidth={2} fill="var(--color-engagements)" fillOpacity={0.08} activeDot={{ r: 3 }} />
-            <Line yAxisId="rate" dataKey="rate" type="monotone" stroke="var(--color-rate)" strokeWidth={2} dot={false} activeDot={{ r: 3 }} />
+            <Area dataKey="engagements" type="monotone" stroke="var(--color-engagements)" strokeWidth={2} fill="var(--color-engagements)" fillOpacity={0.08} activeDot={{ r: 3 }} isAnimationActive={animate} />
+            <Line yAxisId="rate" dataKey="rate" type="monotone" stroke="var(--color-rate)" strokeWidth={2} dot={false} activeDot={{ r: 3 }} isAnimationActive={animate} />
           </ComposedChart>
         </ChartContainer>
       </div>
@@ -193,7 +215,8 @@ function countTicks(max: number) {
 }
 
 export function PublishingFrequencyCard({ daily, loading, className }: { daily: DailyPoint[]; loading?: boolean; className?: string }) {
-  if (loading) return <ChartSkeleton className={cn('h-[272px]', className)} />
+  const animate = useChartAnimation()
+  if (loading) return <ChartSkeleton className={cn('h-[312px]', className)} />
   const ticks = countTicks(Math.max(...daily.map((d) => d.published + d.failed)))
   return (
     <Card className={className}>
@@ -206,14 +229,14 @@ export function PublishingFrequencyCard({ daily, loading, className }: { daily: 
         ]}
       />
       <div className="px-5 pb-4">
-        <ChartContainer config={publishingConfig} className={cn(containerClass, '-mt-1 h-[184px]')} aria-label="Targets published and failed per day">
+        <ChartContainer config={publishingConfig} className={cn(containerClass, 'h-[220px]')} aria-label="Targets published and failed per day">
           <BarChart data={daily} margin={{ top: 8, right: 0, bottom: 0, left: 0 }} barCategoryGap="15.5%">
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <YAxis width={28} domain={[0, ticks[3]]} ticks={ticks} allowDecimals={false} axisLine={false} tickLine={false} tick={<ValueTick format={String} />} />
             <XAxis dataKey="date" ticks={dateTicks(daily, 3)} interval={0} height={26} tickSize={0} tickMargin={0} axisLine={false} tickLine={false} tick={<DateTick dy={18} />} />
             <ChartTooltip cursor={{ fill: 'var(--subtle)' }} content={<ChartTooltipContent labelFormatter={tooltipDate} formatter={tooltipRow(publishingConfig, String)} />} />
-            <Bar dataKey="published" stackId="day" fill="var(--color-published)" radius={[3, 3, 0, 0]} />
-            <Bar dataKey="failed" stackId="day" fill="var(--color-failed)" radius={[3, 3, 0, 0]} shape={FailedBar} />
+            <Bar dataKey="published" stackId="day" fill="var(--color-published)" radius={[3, 3, 0, 0]} isAnimationActive={animate} />
+            <Bar dataKey="failed" stackId="day" fill="var(--color-failed)" radius={[3, 3, 0, 0]} shape={FailedBar} isAnimationActive={animate} />
           </BarChart>
         </ChartContainer>
       </div>
