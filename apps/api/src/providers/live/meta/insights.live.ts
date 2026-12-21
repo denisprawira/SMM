@@ -1,5 +1,5 @@
 import type { Platform } from '@smm/shared'
-import { contentLookbackStart, count, dailyFromPosts, listingCoveredFrom, utcDay, type InsightsPostRow, type RichInsightsBatch } from '../../../modules/analytics/insights-batch.js'
+import { contentLookbackStart, count, dailyFromPosts, keptPosts, listingCoveredFrom, utcDay, type InsightsPostRow, type RichInsightsBatch } from '../../../modules/analytics/insights-batch.js'
 import { ProviderError } from '../../provider-errors.js'
 import type { AccountCreds, InsightsProvider, ProviderDeps } from '../../provider.types.js'
 import { httpJson } from '../http.js'
@@ -17,6 +17,17 @@ type FbPost = {
   shares?: { count?: number }
   reactions?: { summary?: { total_count?: number } }
   comments?: { summary?: { total_count?: number } }
+}
+
+/** What one account's listing read: the posts kept (with insights), and every post it returned. */
+type Listing = { posts: InsightsPostRow[]; listed: { id: string; publishedOn: string }[]; ended: boolean }
+
+/** Listed items with a timestamp, with their id and publish day (UTC). */
+function dated<T extends { id: string }>(items: T[], at: (item: T) => string | undefined): { item: T; id: string; publishedOn: string }[] {
+  return items.flatMap((item) => {
+    const ts = at(item)
+    return ts ? [{ item, id: item.id, publishedOn: utcDay(ts) }] : []
+  })
 }
 
 /** Graph error code from a ProviderError message (`{"error":{"code":190,…}}`). */
@@ -70,21 +81,26 @@ export class MetaInsightsProvider implements InsightsProvider {
     const token = await account.accessToken()
     const today = this.deps.clock.today('UTC')
     const from = contentLookbackStart(since, today)
-    const { posts, complete } = this.platform === 'instagram' ? await this.instagram(account, account.externalId, token, from) : await this.facebook(account, account.externalId, token, from)
-    const inRange = posts.filter((p) => p.publishedOn >= from && p.publishedOn <= today)
-    return { daily: dailyFromPosts(account.id, inRange, from, today), posts: inRange, coveredFrom: listingCoveredFrom(from, inRange, complete) }
+    const { posts, listed, ended } = this.platform === 'instagram' ? await this.instagram(account, account.externalId, token, from, today) : await this.facebook(account, account.externalId, token, from, today)
+    return {
+      daily: dailyFromPosts(account.id, posts, from, today),
+      posts,
+      coveredFrom: listingCoveredFrom(listed.map((l) => l.publishedOn), ended),
+      listed: listed.map((l) => l.id),
+    }
   }
 
-  private async instagram(account: AccountCreds, igUserId: string, token: string, from: string): Promise<{ posts: InsightsPostRow[]; complete: boolean }> {
-    const { items: media, complete } = await this.paged<IgMedia>(`${this.base}/${igUserId}/media?${new URLSearchParams({ fields: 'id,caption,timestamp,like_count,comments_count', limit: '50', access_token: token })}`, (m) => m.timestamp, from)
+  private async instagram(account: AccountCreds, igUserId: string, token: string, from: string, today: string): Promise<Listing> {
+    const { items, ended } = await this.paged<IgMedia>(`${this.base}/${igUserId}/media?${new URLSearchParams({ fields: 'id,caption,timestamp,like_count,comments_count', limit: '50', access_token: token })}`, (m) => m.timestamp, from)
+    const listed = dated(items, (m) => m.timestamp)
     const out: InsightsPostRow[] = []
-    for (const m of media) {
-      if (!m.timestamp) continue
+    // Per-post insights only for the posts kept (one call each).
+    for (const { item: m, publishedOn } of keptPosts(listed, from, today)) {
       const ins = await this.insights(`${this.base}/${m.id}/insights`, token, ['views,reach,saved,shares', 'impressions,reach,saved', 'reach'])
       out.push({
         externalPostId: m.id,
         accountId: account.id,
-        publishedOn: utcDay(m.timestamp),
+        publishedOn,
         title: firstLine(m.caption),
         views: ins.views ?? ins.impressions ?? 0,
         likes: count(m.like_count),
@@ -94,20 +110,21 @@ export class MetaInsightsProvider implements InsightsProvider {
         reach: ins.reach ?? null,
       })
     }
-    return { posts: out, complete }
+    return { posts: out, listed, ended }
   }
 
-  private async facebook(account: AccountCreds, pageId: string, token: string, from: string): Promise<{ posts: InsightsPostRow[]; complete: boolean }> {
+  private async facebook(account: AccountCreds, pageId: string, token: string, from: string, today: string): Promise<Listing> {
     const fields = 'id,message,created_time,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)'
-    const { items: posts, complete } = await this.paged<FbPost>(`${this.base}/${pageId}/published_posts?${new URLSearchParams({ fields, limit: '50', since: from, access_token: token })}`, (p) => p.created_time, from)
+    // No `since`: the newest posts are read even when older than `from`, and the listing's end is the Page's first post.
+    const { items, ended } = await this.paged<FbPost>(`${this.base}/${pageId}/published_posts?${new URLSearchParams({ fields, limit: '50', access_token: token })}`, (p) => p.created_time, from)
+    const listed = dated(items, (p) => p.created_time)
     const out: InsightsPostRow[] = []
-    for (const p of posts) {
-      if (!p.created_time) continue
+    for (const { item: p, publishedOn } of keptPosts(listed, from, today)) {
       const ins = await this.insights(`${this.base}/${p.id}/insights`, token, ['post_media_view,post_total_media_view_unique', 'post_impressions,post_impressions_unique'])
       out.push({
         externalPostId: p.id,
         accountId: account.id,
-        publishedOn: utcDay(p.created_time),
+        publishedOn,
         title: firstLine(p.message),
         views: ins.post_media_view ?? ins.post_impressions ?? 0,
         likes: count(p.reactions?.summary?.total_count),
@@ -117,21 +134,23 @@ export class MetaInsightsProvider implements InsightsProvider {
         reach: ins.post_total_media_view_unique ?? ins.post_impressions_unique ?? null,
       })
     }
-    return { posts: out, complete }
+    return { posts: out, listed, ended }
   }
 
-  /** Newest-first pages until an item older than `from` (or the page cap: then `complete` is false). */
-  private async paged<T>(url: string, at: (item: T) => string | undefined, from: string): Promise<{ items: T[]; complete: boolean }> {
+  /** Newest-first pages until an item older than `from`, the page cap, or the end (`ended`: no further page). */
+  private async paged<T>(url: string, at: (item: T) => string | undefined, from: string): Promise<{ items: T[]; ended: boolean }> {
     const items: T[] = []
     let next: string | undefined = url
+    let ended = false
     for (let page = 0; next && page < MAX_PAGES; page++) {
       const res: Paged<T> = await httpJson<Paged<T>>(next, { retries: 1 }).catch(metaError)
       const data = res.data ?? []
       items.push(...data)
+      ended = !res.paging?.next
       const oldest = data.length ? at(data[data.length - 1]!) : undefined
       next = oldest && utcDay(oldest) < from ? undefined : res.paging?.next
     }
-    return { items, complete: !next }
+    return { items, ended }
   }
 
   /** The first metric set the Graph version accepts; `{}` when none is (the counts from the post fields remain). */
