@@ -18,6 +18,8 @@ export type InsightsDailyRow = InsightsBatch['daily'][number] & {
 export type InsightsPostRow = InsightsBatch['posts'][number] & {
   /** Caption / video title, used when the post was not published through Relay. */
   title?: string
+  /** The platform's preview image of the post (https; platform CDN links may expire, so every sync refreshes it). */
+  thumbnailUrl?: string
 }
 
 export type RichInsightsBatch = {

@@ -138,7 +138,7 @@ function PostHeader({ post, account }: { post: EngagementPost; account?: Engagem
   return (
     <header className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-start">
       <div className="flex min-w-0 flex-1 gap-3">
-        <Thumbnail tone={post.tone} ratio={1} className="size-14 shrink-0 rounded-lg" />
+        <Thumbnail tone={post.tone} src={post.thumbnailUrl ?? undefined} ratio={1} className="size-14 shrink-0 rounded-lg" />
         <div className="flex min-w-0 flex-col gap-1">
           <p className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
             <PlatformLogo platform={post.platform} size={16} />

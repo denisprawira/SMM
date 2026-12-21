@@ -108,7 +108,7 @@ function PostRow({ post, handle, active, now, onOpen }: { post: EngagementPost; 
         className={cn('flex w-full items-start gap-3 rounded-lg p-2.5 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50', active ? 'bg-primary-subtle' : 'hover:bg-muted')}
       >
         <span className="relative shrink-0">
-          <Thumbnail tone={post.tone} ratio={1} className="size-12 rounded-lg" />
+          <Thumbnail tone={post.tone} src={post.thumbnailUrl ?? undefined} ratio={1} className="size-12 rounded-lg" />
           <PlatformLogo platform={post.platform} size={18} stacked className="absolute -right-1 -bottom-1" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-1">

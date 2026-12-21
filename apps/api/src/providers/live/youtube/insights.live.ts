@@ -11,7 +11,7 @@ const MAX_UPLOAD_PAGES = 10
 
 type Report = { columnHeaders?: { name: string }[]; rows?: (string | number)[][] }
 type PlaylistItems = { items?: { contentDetails?: { videoId?: string; videoPublishedAt?: string } }[]; nextPageToken?: string }
-type Videos = { items?: { id: string; snippet?: { title?: string; publishedAt?: string }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }[] }
+type Videos = { items?: { id: string; snippet?: { title?: string; publishedAt?: string; thumbnails?: Partial<Record<'default' | 'medium' | 'high', { url?: string }>> }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }[] }
 type Channels = { items?: { contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] }
 
 /** YouTube Analytics `reports.query` (dimensions=day) → daily rows. Reach and saves are not reported by YouTube. */
@@ -36,6 +36,7 @@ export function youtubePostsFromVideos(accountId: string, videos: Videos): Insig
       accountId,
       publishedOn: utcDay(v.snippet!.publishedAt!),
       title: v.snippet?.title,
+      thumbnailUrl: v.snippet?.thumbnails?.medium?.url ?? v.snippet?.thumbnails?.high?.url ?? v.snippet?.thumbnails?.default?.url,
       views: count(v.statistics?.viewCount),
       likes: count(v.statistics?.likeCount),
       comments: count(v.statistics?.commentCount),

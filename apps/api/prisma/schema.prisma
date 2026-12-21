@@ -591,6 +591,7 @@ model ContentInsight {
   comments    Int
   shares      Int?
   removedAt   DateTime?                            // the platform stopped listing the post (deleted / hidden): not shown; cleared if it is listed again
+  thumbnailUrl String?                             // the platform's preview image (cover / thumbnail); CDN links may expire, refreshed every sync
   workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   post        Post?      @relation(fields: [postId], references: [id], onDelete: SetNull)
   targets     ContentInsightTarget[]
