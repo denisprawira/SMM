@@ -1,13 +1,13 @@
-import { childFolders, DRIVE_ROOT_ID, folderChain } from '@smm/shared/drive'
+import { roleAtLeast } from '@smm/shared'
+import { DRIVE_ROOT_ID, isDriveView } from '@smm/shared/drive'
 import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, ChevronRight, Clock, Folder, HardDrive, Image, Lock, Sun, Users, Video, X, type LucideIcon } from 'lucide-react'
-import { Fragment, useMemo, useState } from 'react'
+import { ArrowRight, ChevronRight, Clock, Folder, FolderPlus, HardDrive, Image, Lock, Sun, Users, Video, X } from 'lucide-react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { GoogleDriveLogo } from '@/components/brand'
 import { EmptyState } from '@/components/empty-state'
 import { SearchInput } from '@/components/search-input'
 import { Thumbnail } from '@/components/thumbnail'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
@@ -15,13 +15,15 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   driveFilesByIdsQueryOptions,
-  driveFoldersQueryOptions,
   driveListingQueryOptions,
   driveQueryOptions,
+  useCreateDriveFolder,
   type DriveFile,
   type DriveFolder,
   type DriveListing,
 } from '@/features/drive/api'
+import { MediaActions } from '@/features/drive/components/media-actions'
+import { NameDialog } from '@/features/drive/components/name-dialog'
 import { browserMeta, formatDuration, formatTotal } from '@/features/drive/format'
 import { useSession } from '@/features/session/api'
 import { cn } from '@/lib/utils'
@@ -40,17 +42,18 @@ const KIND_OPTIONS = [
   { value: 'video', label: 'Videos' },
   { value: 'image', label: 'Images' },
 ] as const
-const SORT_OPTIONS = [
-  { value: 'modified', label: 'Last modified' },
-  { value: 'name', label: 'Name' },
-  { value: 'size', label: 'Size' },
+/** Where to look: My Drive (then folders via the cards and the breadcrumb) or one of Drive's views. */
+const PLACES = [
+  { id: DRIVE_ROOT_ID, label: 'My Drive', icon: HardDrive },
+  { id: 'recent', label: 'Recent', icon: Clock },
+  { id: 'starred', label: 'Starred', icon: Sun },
+  { id: 'shared', label: 'Shared with me', icon: Users },
 ] as const
 type Kind = (typeof KIND_OPTIONS)[number]['value']
-type Sort = (typeof SORT_OPTIONS)[number]['value']
 
 /**
- * Figma "Modal/Browse Google Drive" (18:1059) at /library/browse?folder=…:
- * folder tree · folder contents · streamed preview, then "Add N files to post".
+ * Figma "Modal/Browse Google Drive" (18:1059) at /library/browse?folder=…, simplified: places (My Drive and the
+ * Drive views) · folder contents with rename/delete · streamed preview, then "Add N files to post".
  * Selection starts from the Library's selection.
  */
 export function BrowseDriveDialog() {
@@ -58,6 +61,8 @@ export function BrowseDriveDialog() {
   const navigate = route.useNavigate()
   const goTo = useNavigate()
   const session = useSession()
+  const createFolder = useCreateDriveFolder()
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
   const library = useLibrarySelection()
   const { data: drive } = useSuspenseQuery(driveQueryOptions)
   const { data: listing } = useSuspenseQuery(driveListingQueryOptions(folder))
@@ -67,9 +72,15 @@ export function BrowseDriveDialog() {
   const [focusId, setFocusId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<Kind>('all')
-  const [sort, setSort] = useState<Sort>('modified')
   const [view, setView] = useState<ViewMode>('grid')
 
+  const canEditDrive = drive.canEdit && roleAtLeast(session.role, 'editor')
+  const place = isDriveView(listing.id) ? listing.id : DRIVE_ROOT_ID
+  /** A trashed or deleted file leaves the selection and the preview. */
+  const onRemoved = (id: string) => {
+    setSelected((s) => s.filter((x) => x !== id))
+    setFocusId(null)
+  }
   const close = () => navigate({ to: '/library', search: (prev) => validateLibrarySearch(prev) })
   const openFolder = (id: string) => {
     setQuery('')
@@ -81,8 +92,8 @@ export function BrowseDriveDialog() {
     const q = query.trim().toLowerCase()
     return listing.files
       .filter((f) => (!q || f.name.toLowerCase().includes(q)) && (kind === 'all' || f.kind === kind))
-      .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'size' ? b.sizeMb - a.sizeMb : b.modified.localeCompare(a.modified)))
-  }, [listing.files, query, kind, sort])
+      .sort((a, b) => b.modified.localeCompare(a.modified))
+  }, [listing.files, query, kind])
   const folders = query ? listing.folders.filter((f) => f.name.toLowerCase().includes(query.trim().toLowerCase())) : listing.folders
 
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
@@ -104,12 +115,14 @@ export function BrowseDriveDialog() {
         <div className="flex shrink-0 items-center gap-2.5 border-b px-5 py-4">
           <GoogleDriveLogo size={22} />
           <DialogTitle className="truncate">Browse Google Drive</DialogTitle>
-          <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-subtle py-[3px] pr-2.5 pl-1 sm:flex">
-            <Avatar size="sm">
-              <AvatarFallback>{session.user.initials}</AvatarFallback>
-            </Avatar>
-            <span className="text-caption font-medium text-muted-foreground">{drive.email}</span>
-          </span>
+          <nav aria-label="Google Drive places" className="ml-2 hidden min-w-0 items-center gap-1 sm:flex">
+            {PLACES.map((p) => (
+              <Button key={p.id} variant={place === p.id ? 'default' : 'ghost'} size="sm" aria-current={place === p.id ? 'page' : undefined} onClick={() => openFolder(p.id)}>
+                <p.icon />
+                {p.label}
+              </Button>
+            ))}
+          </nav>
           <DialogDescription className="sr-only">Pick videos and images from your Google Drive. Files stay in your Drive.</DialogDescription>
           <span className="flex-1" />
           <DialogClose asChild>
@@ -123,6 +136,12 @@ export function BrowseDriveDialog() {
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-5 py-3">
           <Breadcrumb chain={listing.chain} onOpen={openFolder} />
           <span className="min-w-0 flex-1" />
+          {drive.canEdit && roleAtLeast(session.role, 'editor') && !isDriveView(listing.id) && (
+            <Button variant="outline" onClick={() => setNewFolderOpen(true)}>
+              <FolderPlus />
+              New folder
+            </Button>
+          )}
           <SearchInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this folder…" aria-label="Search this folder" containerClassName="w-full sm:w-[240px]" />
           <Select value={kind} onValueChange={(v) => setKind(v as Kind)}>
             <SelectTrigger aria-label="File type">
@@ -136,27 +155,20 @@ export function BrowseDriveDialog() {
               ))}
             </SelectContent>
           </Select>
-          <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
-            <SelectTrigger aria-label="Sort">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="end">
-              {SORT_OPTIONS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           <ViewToggle value={view} onValueChange={setView} />
         </div>
 
+        <NameDialog
+          open={newFolderOpen}
+          onOpenChange={setNewFolderOpen}
+          title="New folder"
+          description={`Creates a folder in ${listing.title} in Google Drive.`}
+          submitLabel="Create folder"
+          onSubmit={async (name) => openFolder((await createFolder.mutateAsync({ parentId: listing.id, name })).id)}
+        />
+
         {/* Body */}
         <div className="flex min-h-0 flex-1">
-          <ScrollArea className="hidden w-[220px] shrink-0 border-r bg-canvas md:block">
-            <FolderTree current={listing.id} contentFolderId={drive.folderId} onOpen={openFolder} />
-          </ScrollArea>
-
           <ScrollArea className="min-w-0 flex-1">
             <div className="flex flex-col gap-3.5 px-5 py-4">
               {folders.length > 0 && (
@@ -188,13 +200,13 @@ export function BrowseDriveDialog() {
                   {view === 'grid' ? (
                     <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-3">
                       {files.map((f) => (
-                        <BrowseCard key={f.id} file={f} selected={selected.includes(f.id)} focused={focused?.id === f.id} onToggle={() => toggle(f.id)} onFocus={() => setFocusId(f.id)} />
+                        <BrowseCard key={f.id} file={f} selected={selected.includes(f.id)} focused={focused?.id === f.id} onToggle={() => toggle(f.id)} onFocus={() => setFocusId(f.id)} actions={<MediaActions file={f} canEditDrive={canEditDrive} onRemoved={onRemoved} appearance="overlay" />} />
                       ))}
                     </div>
                   ) : (
                     <div className="overflow-hidden rounded-[10px] border">
                       {files.map((f, i) => (
-                        <BrowseRow key={f.id} file={f} first={i === 0} selected={selected.includes(f.id)} focused={focused?.id === f.id} onToggle={() => toggle(f.id)} onFocus={() => setFocusId(f.id)} />
+                        <BrowseRow key={f.id} file={f} first={i === 0} selected={selected.includes(f.id)} focused={focused?.id === f.id} onToggle={() => toggle(f.id)} onFocus={() => setFocusId(f.id)} actions={<MediaActions file={f} canEditDrive={canEditDrive} onRemoved={onRemoved} />} />
                       ))}
                     </div>
                   )}
@@ -213,7 +225,10 @@ export function BrowseDriveDialog() {
                 <p className="text-tertiary">{focusIndex >= 0 ? `${focusIndex + 1} of ${selected.length} selected` : `${selected.length} selected`}</p>
               </div>
               {focused ? (
-                <FilePreview file={focused} contentFolderId={drive.folderId} />
+                <>
+                  <FilePreview file={focused} contentFolderId={drive.folderId} />
+                  <MediaActions key={focused.id} file={focused} canEditDrive={canEditDrive} onRemoved={onRemoved} appearance="buttons" />
+                </>
               ) : (
                 <p className="rounded-[10px] bg-subtle px-3 py-8 text-center text-body-sm text-tertiary">Select a file to preview it.</p>
               )}
@@ -284,56 +299,9 @@ function Breadcrumb({ chain, onOpen }: { chain: DriveListing['chain']; onOpen: (
   )
 }
 
-const INDENT = ['pl-2', 'pl-6', 'pl-10', 'pl-14'] as const
-
-function TreeItem({ icon: Icon, label, active, depth, folder, onClick }: { icon: LucideIcon; label: string; active: boolean; depth?: number; folder?: boolean; onClick: () => void }) {
-  return (
-    <Button
-      variant="ghost"
-      aria-current={active ? 'page' : undefined}
-      onClick={onClick}
-      className={cn(
-        'h-[30px] w-full justify-start gap-2 rounded-md pr-2 text-body-sm font-normal text-muted-foreground hover:bg-muted/60',
-        INDENT[Math.min(depth ?? 0, INDENT.length - 1)],
-        active && 'bg-muted font-medium text-foreground hover:bg-muted',
-      )}
-    >
-      <Icon aria-hidden className={cn('size-[15px]', folder && !active && 'text-warning')} />
-      <span className="truncate">{label}</span>
-    </Button>
-  )
-}
-
-/** Figma "Folder tree" (18:1113): Drive views, then folders expanded down to the current one. */
-function FolderTree({ current, contentFolderId, onOpen }: { current: string; contentFolderId: string; onOpen: (id: string) => void }) {
-  const { data: folders } = useSuspenseQuery(driveFoldersQueryOptions)
-  const chain = folderChain(folders, current)
-  const expanded = new Set([DRIVE_ROOT_ID, ...chain.slice(0, -1).map((f) => f.id), ...folderChain(folders, contentFolderId).map((f) => f.id)])
-  const rows: { folder: DriveFolder; depth: number }[] = []
-  const walk = (parentId: string, depth: number) => {
-    for (const f of childFolders(folders, parentId)) {
-      rows.push({ folder: f, depth })
-      if (expanded.has(f.id)) walk(f.id, depth + 1)
-    }
-  }
-  walk(DRIVE_ROOT_ID, 0)
-  return (
-    <nav aria-label="Google Drive folders" className="flex flex-col gap-0.5 p-3">
-      <TreeItem icon={HardDrive} label="My Drive" active={current === DRIVE_ROOT_ID} onClick={() => onOpen(DRIVE_ROOT_ID)} />
-      <TreeItem icon={Users} label="Shared with me" active={current === 'shared'} onClick={() => onOpen('shared')} />
-      <TreeItem icon={Clock} label="Recent" active={current === 'recent'} onClick={() => onOpen('recent')} />
-      <TreeItem icon={Sun} label="Starred" active={current === 'starred'} onClick={() => onOpen('starred')} />
-      <p className="px-2 pt-3.5 pb-1.5 text-overline text-tertiary uppercase">Folders</p>
-      {rows.map(({ folder, depth }) => (
-        <TreeItem key={folder.id} icon={Folder} folder label={folder.name} depth={depth} active={current === folder.id} onClick={() => onOpen(folder.id)} />
-      ))}
-    </nav>
-  )
-}
-
 function FolderCard({ folder, onOpen }: { folder: DriveFolder; onOpen: () => void }) {
   return (
-    <Button variant="outline" onClick={onOpen} className="h-auto min-w-0 justify-start gap-2.5 rounded-[10px] px-3 py-2.5 shadow-none">
+    <Button variant="neutral" onClick={onOpen} className="h-auto min-w-0 justify-start gap-2.5 rounded-[10px] px-3 py-2.5 shadow-none">
       <Folder aria-hidden className="size-[18px] text-warning" />
       <span className="flex min-w-0 flex-col items-start">
         <span className="max-w-full truncate text-body-sm font-medium text-foreground">{folder.name}</span>
@@ -344,7 +312,7 @@ function FolderCard({ folder, onOpen }: { folder: DriveFolder; onOpen: () => voi
 }
 
 /** Figma file card in the browser (18:1192): 4:3 preview, name, "MP4 · 0:42". Focused = accent/subtle fill. */
-function BrowseCard({ file, selected, focused, onToggle, onFocus }: { file: DriveFile; selected: boolean; focused: boolean; onToggle: () => void; onFocus: () => void }) {
+function BrowseCard({ file, selected, focused, onToggle, onFocus, actions }: { file: DriveFile; selected: boolean; focused: boolean; onToggle: () => void; onFocus: () => void; actions?: ReactNode }) {
   return (
     <label onClick={onFocus} className={cn('relative flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-[10px] border bg-card transition-colors hover:border-strong', focused && 'bg-primary-subtle')}>
       <div className="relative">
@@ -357,6 +325,7 @@ function BrowseCard({ file, selected, focused, onToggle, onFocus }: { file: Driv
           className="aspect-[131/98] h-auto w-full rounded-none"
         />
         <Checkbox checked={selected} onCheckedChange={onToggle} aria-label={`Select ${file.name}`} className="absolute top-2 left-2" />
+        {actions && <div className="absolute top-2 right-2">{actions}</div>}
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 px-2.5 py-2 text-caption">
         <p className="truncate font-medium text-foreground">{file.name}</p>
@@ -367,7 +336,7 @@ function BrowseCard({ file, selected, focused, onToggle, onFocus }: { file: Driv
   )
 }
 
-function BrowseRow({ file, first, selected, focused, onToggle, onFocus }: { file: DriveFile; first: boolean; selected: boolean; focused: boolean; onToggle: () => void; onFocus: () => void }) {
+function BrowseRow({ file, first, selected, focused, onToggle, onFocus, actions }: { file: DriveFile; first: boolean; selected: boolean; focused: boolean; onToggle: () => void; onFocus: () => void; actions?: ReactNode }) {
   const KindIcon = file.kind === 'video' ? Video : Image
   return (
     <label onClick={onFocus} className={cn('flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-subtle', !first && 'border-t', focused && 'bg-primary-subtle hover:bg-primary-subtle')}>
@@ -378,6 +347,7 @@ function BrowseRow({ file, first, selected, focused, onToggle, onFocus }: { file
         <KindIcon aria-hidden className="size-3" />
         {browserMeta(file)}
       </span>
+      {actions}
     </label>
   )
 }
