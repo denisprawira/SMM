@@ -28,6 +28,11 @@ export default defineConfig({
     proxy: { '/api': { target: API_TARGET, changeOrigin: false, xfwd: true } },
   },
   preview: {
+    // Production (Railway): listen on the platform's PORT on every interface, and accept its public
+    // domain (RAILWAY_PUBLIC_DOMAIN). Vite rejects any Host header that is not allowed with a 403.
+    host: true,
+    port: process.env.PORT ? Number(process.env.PORT) : undefined,
+    allowedHosts: process.env.RAILWAY_PUBLIC_DOMAIN ? [process.env.RAILWAY_PUBLIC_DOMAIN] : undefined,
     proxy: { '/api': { target: API_TARGET, changeOrigin: false, xfwd: true } },
   },
 })
